@@ -4,7 +4,7 @@
 #include <cstring>
 #include <cstdio>
 
-static int cli(int argc,char **argv) {
+static int cli(char **argv) {
     media::configure(1024,768);
     std::string action=argv[1];
     if(action=="--pad") {
@@ -28,7 +28,6 @@ static int cli(int argc,char **argv) {
     if(!host.list()) {puts(host.error.c_str());return 1;}
     for(auto &g:host.games) printf("App %d: %s\n",g.id,g.name.c_str());
     if(action!="--stream-test") return 0;
-    if(argc!=4) return 2;
     int index=-1;
     for(size_t i=0;i<host.games.size();++i) if(host.games[i].id==atoi(argv[3])) index=int(i);
     if(index<0) return 2;
@@ -129,7 +128,13 @@ static int gui() {
 int main(int argc,char **argv) {
     umask(077);
     signal(SIGPIPE,SIG_IGN);
-    if(argc>=3 && strcmp(argv[1],"--screens"))return cli(argc,argv);
+    if(argc>1) {
+        std::string mode=argv[1];
+        if((mode=="--pad" && argc==2) ||
+           ((mode=="--test" || mode=="--probe" || mode=="--pair") && argc==3) ||
+           (mode=="--stream-test" && argc==4)) return cli(argv);
+        if(mode!="--screens" || argc!=3) return 2;
+    }
     if(TTF_Init())return 1;
     int result=argc==3?screenTest(argv[2]):gui();
     if(result==1)fprintf(stderr,"SDL: %s\n",SDL_GetError());

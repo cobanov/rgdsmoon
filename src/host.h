@@ -30,7 +30,7 @@ struct Host {
         if(inet_pton(AF_INET,address.c_str(),&ip)!=1) return fail("Enter an IPv4 address");
         mkdir("data",0700);
         if(gs_init(&server,address.data(),47989,"data",0,true)!=GS_OK)
-            return fail("Check the address and Sunshine");
+            return fail(gs_error && std::string(gs_error)=="Sunshine key changed" ? gs_error : "Check the address and Sunshine");
         std::ofstream("data/last-host")<<address;
         if(!server.paired) {
             unsigned short n;

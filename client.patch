@@ -1,19 +1,86 @@
 --- client.c
 +++ client.c
-@@ -92,8 +92,10 @@
+@@ -27,6 +27,7 @@
+ #include <Limelight.h>
+ 
+ #include <sys/stat.h>
++#include <errno.h>
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <string.h>
+@@ -41,7 +42,8 @@
+ #include <openssl/err.h>
+ 
+ #define UNIQUE_FILE_NAME "uniqueid.dat"
+-#define P12_FILE_NAME "client.p12"
++static char server_key[PATH_MAX];
++static bool known_host;
+ 
+ #define UNIQUEID_BYTES 8
+ #define UNIQUEID_CHARS (UNIQUEID_BYTES*2)
+@@ -92,18 +94,23 @@
    snprintf(uniqueFilePath, PATH_MAX, "%s/%s", keyDirectory, UNIQUE_FILE_NAME);
  
    FILE *fd = fopen(uniqueFilePath, "r");
 -  if (fd == NULL || fread(unique_id, UNIQUEID_CHARS, 1, fd) != UNIQUEID_CHARS) {
 -    snprintf(unique_id,UNIQUEID_CHARS+1,"0123456789ABCDEF");
+-
+-    if (fd)
+-      fclose(fd);
+-    fd = fopen(uniqueFilePath, "w");
+-    if (fd == NULL)
 +  if (fd == NULL || fread(unique_id, 1, UNIQUEID_CHARS, fd) != UNIQUEID_CHARS) {
++    if (fd) fclose(fd);
++    else if (errno != ENOENT) return GS_FAILED;
 +    unsigned char id[UNIQUEID_BYTES];
 +    if (RAND_bytes(id, sizeof(id)) != 1) return GS_FAILED;
 +    for (int i=0; i<UNIQUEID_BYTES; i++) sprintf(unique_id+i*2, "%02x", id[i]);
++
++    char tmp[PATH_MAX + 5];
++    snprintf(tmp, sizeof(tmp), "%s.new", uniqueFilePath);
++    fd = fopen(tmp, "w");
++    if (!fd) return GS_FAILED;
++    bool ok = fwrite(unique_id, 1, UNIQUEID_CHARS, fd) == UNIQUEID_CHARS;
++    if (fclose(fd) || !ok || rename(tmp, uniqueFilePath)) {
++      remove(tmp);
+       return GS_FAILED;
+-
+-    fwrite(unique_id, UNIQUEID_CHARS, 1, fd);
+-  }
+-  fclose(fd);
++    }
++  } else fclose(fd);
+   unique_id[UNIQUEID_CHARS] = 0;
  
-     if (fd)
-       fclose(fd);
-@@ -145,6 +147,7 @@
+   return GS_OK;
+@@ -118,15 +125,14 @@
+ 
+   FILE *fd = fopen(certificateFilePath, "r");
+   if (fd == NULL) {
++    if (errno != ENOENT) return GS_FAILED;
+     printf("Generating certificate...");
+     CERT_KEY_PAIR cert = mkcert_generate();
+     printf("done\n");
+ 
+-    char p12FilePath[PATH_MAX];
+-    snprintf(p12FilePath, PATH_MAX, "%s/%s", keyDirectory, P12_FILE_NAME);
+-
+-    mkcert_save(certificateFilePath, p12FilePath, keyFilePath, cert);
++    int ok = mkcert_save(certificateFilePath, keyFilePath, cert);
+     mkcert_free(cert);
++    if (!ok) return GS_FAILED;
+     fd = fopen(certificateFilePath, "r");
+   }
+ 
+@@ -136,6 +142,7 @@
+   }
+ 
+   if (!(cert = PEM_read_X509(fd, NULL, NULL, NULL))) {
++    fclose(fd);
+     gs_error = "Error loading cert into memory";
+     return GS_FAILED;
+   }
+@@ -145,6 +152,7 @@
    int c;
    int length = 0;
    while ((c = fgetc(fd)) != EOF) {
@@ -21,16 +88,49 @@
      sprintf(cert_hex + length, "%02x", c);
      length += 2;
    }
-@@ -158,7 +161,7 @@
+@@ -158,10 +166,9 @@
      return GS_FAILED;
    }
  
 -  PEM_read_PrivateKey(fd, &privateKey, NULL, NULL);
 +  if (!PEM_read_PrivateKey(fd, &privateKey, NULL, NULL)) { fclose(fd); return GS_FAILED; }
    fclose(fd);
+-
+-  return GS_OK;
++  return X509_check_private_key(cert, privateKey) == 1 ? GS_OK : GS_FAILED;
+ }
  
-   return GS_OK;
-@@ -450,7 +453,7 @@
+ static int load_serverinfo(PSERVER_DATA server, bool https) {
+@@ -270,23 +277,11 @@
+ 
+ static int load_server_status(PSERVER_DATA server) {
+   int ret;
+-  int i;
+-
+-  /* Fetch the HTTPS port if we don't have one yet */
+-  if (!server->httpsPort) {
+-    ret = load_serverinfo(server, false);
+-    if (ret != GS_OK)
+-      return ret;
+-  }
+-
+-  // Modern GFE versions don't allow serverinfo to be fetched over HTTPS if the client
+-  // is not already paired. Since we can't pair without knowing the server version, we
+-  // make another request over HTTP if the HTTPS request fails. We can't just use HTTP
+-  // for everything because it doesn't accurately tell us if we're paired.
+-  ret = GS_INVALID;
+-  for (i = 0; i < 2 && ret != GS_OK; i++) {
+-    ret = load_serverinfo(server, i == 0);
+-  }
++
++  // This client uses Sunshine's default ports. Never downgrade a known PC to HTTP.
++  if (known_host) server->httpsPort = 47984;
++  ret = load_serverinfo(server, known_host);
++  if (!known_host) server->paired = false;
+ 
+   if (ret == GS_OK && !server->unsupported) {
+     if (server->serverMajorVersion > MAX_SUPPORTED_GFE_VERSION) {
+@@ -450,7 +445,7 @@
  
    uuid_generate_random(uuid);
    uuid_unparse(uuid, uuid_str);
@@ -39,7 +139,7 @@
    data = http_create_data();
    if (data == NULL)
      return GS_OUT_OF_MEMORY;
-@@ -499,7 +502,7 @@
+@@ -499,7 +494,7 @@
  
    uuid_generate_random(uuid);
    uuid_unparse(uuid, uuid_str);
@@ -48,7 +148,7 @@
    if ((ret = http_request(url, data)) != GS_OK)
      goto cleanup;
  
-@@ -558,7 +561,7 @@
+@@ -558,7 +553,7 @@
  
    uuid_generate_random(uuid);
    uuid_unparse(uuid, uuid_str);
@@ -57,7 +157,7 @@
    if ((ret = http_request(url, data)) != GS_OK)
      goto cleanup;
  
-@@ -612,7 +615,7 @@
+@@ -612,7 +607,7 @@
  
    uuid_generate_random(uuid);
    uuid_unparse(uuid, uuid_str);
@@ -66,39 +166,63 @@
    if ((ret = http_request(url, data)) != GS_OK)
      goto cleanup;
  
-@@ -631,7 +634,7 @@
+@@ -629,9 +624,26 @@
+     goto cleanup;
+   }
  
-   uuid_generate_random(uuid);
-   uuid_unparse(uuid, uuid_str);
+-  uuid_generate_random(uuid);
+-  uuid_unparse(uuid, uuid_str);
 -  snprintf(url, url_max_len, "https://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1&phrase=pairchallenge", server->serverInfo.address, server->httpsPort, unique_id, uuid_str);
++  // The PIN challenge verified this certificate. Require its public key for the
++  // final HTTPS challenge and keep it for this address after pairing succeeds.
++  char pending[PATH_MAX + 5];
++  snprintf(pending, sizeof(pending), "%s.new", server_key);
++  BIO* bio = BIO_new_mem_buf(plaincert, -1);
++  X509* peer = bio ? PEM_read_bio_X509(bio, NULL, NULL, NULL) : NULL;
++  BIO_free(bio);
++  FILE* fp = peer ? fopen(pending, "w") : NULL;
++  EVP_PKEY* key = peer ? X509_get0_pubkey(peer) : NULL;
++  bool saved = fp && key && PEM_write_PUBKEY(fp, key) == 1;
++  if (fp && fclose(fp)) saved = false;
++  X509_free(peer);
++  if (!saved || http_pin(pending) != GS_OK) {
++    ret = GS_IO_ERROR;
++    goto cleanup;
++  }
++
++  uuid_generate_random(uuid);
++  uuid_unparse(uuid, uuid_str);
 +  snprintf(url, url_max_len, "https://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=RGDSMoon&updateState=1&phrase=pairchallenge", server->serverInfo.address, server->httpsPort, unique_id, uuid_str);
    if ((ret = http_request(url, data)) != GS_OK)
      goto cleanup;
  
---- mkcert.c
-+++ mkcert.c
-@@ -56,14 +56,18 @@
- void mkcert_save(const char* certFile, const char* p12File, const char* keyPairFile, CERT_KEY_PAIR certKeyPair) {
-     FILE* certFilePtr = fopen(certFile, "w");
-     FILE* keyPairFilePtr = fopen(keyPairFile, "w");
--    FILE* p12FilePtr = fopen(p12File, "wb");
-+    if (!certFilePtr || !keyPairFilePtr) {
-+        if (certFilePtr) fclose(certFilePtr);
-+        if (keyPairFilePtr) fclose(keyPairFilePtr);
-+        return;
-+    }
+@@ -648,6 +660,11 @@
+     goto cleanup;
+   }
  
-     //TODO: error check
-     PEM_write_PrivateKey(keyPairFilePtr, certKeyPair.pkey, NULL, NULL, 0, NULL, NULL);
-     PEM_write_X509(certFilePtr, certKeyPair.x509);
--    i2d_PKCS12_fp(p12FilePtr, certKeyPair.p12);
++  if (rename(pending, server_key) || http_pin(server_key) != GS_OK) {
++    ret = GS_IO_ERROR;
++    goto cleanup;
++  }
++  known_host = true;
+   server->paired = true;
  
--    fclose(p12FilePtr);
-+
-+
-     fclose(certFilePtr);
-     fclose(keyPairFilePtr);
- }
+   cleanup:
+@@ -819,7 +836,13 @@
+   if (load_cert(keyDirectory))
+     return GS_FAILED;
+ 
+-  http_init(keyDirectory, log_level);
++  if (http_init(keyDirectory, log_level) != GS_OK) return GS_FAILED;
++  // The caller only accepts IPv4 literals.
++  snprintf(server_key, sizeof(server_key), "%s/host-%s.pub", keyDirectory, address);
++  struct stat st;
++  known_host = stat(server_key, &st) == 0;
++  if (!known_host && errno != ENOENT) return GS_IO_ERROR;
++  if (known_host && http_pin(server_key) != GS_OK) return GS_FAILED;
+ 
+   LiInitializeServerInformation(&server->serverInfo);
+   server->serverInfo.address = address;
 --- http.c
 +++ http.c
 @@ -24,6 +24,10 @@
@@ -112,10 +236,33 @@
  static CURL *curl;
  
  static bool debug;
-@@ -73,6 +77,11 @@
+@@ -33,9 +37,10 @@
+   size_t realsize = size * nmemb;
+   PHTTP_DATA mem = (PHTTP_DATA)userp;
+ 
+-  mem->memory = realloc(mem->memory, mem->size + realsize + 1);
+-  if(mem->memory == NULL)
+-    return 0;
++  if (realsize > 4 * 1024 * 1024 - mem->size) return 0;
++  char* buf = realloc(mem->memory, mem->size + realsize + 1);
++  if (!buf) return 0;
++  mem->memory = buf;
+ 
+   memcpy(&(mem->memory[mem->size]), contents, realsize);
+   mem->size += realsize;
+@@ -70,9 +75,20 @@
+   return GS_OK;
+ }
+ 
++int http_pin(const char* path) {
++  return curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, path) == CURLE_OK ? GS_OK : GS_FAILED;
++}
++
  int http_request(char* url, PHTTP_DATA data) {
    curl_easy_setopt(curl, CURLOPT_WRITEDATA, data);
    curl_easy_setopt(curl, CURLOPT_URL, url);
++  // Close the challenge connection before switching from the pending pin file.
++  curl_easy_setopt(curl, CURLOPT_FORBID_REUSE, strstr(url, "pairchallenge") ? 1L : 0L);
 +  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
 +  curl_easy_setopt(curl, CURLOPT_TIMEOUT, strstr(url, "getservercert") ? 150L : 15L);
 +  curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
@@ -124,3 +271,112 @@
  #ifdef __FreeBSD__
    curl_easy_setopt(curl, CURLOPT_FORBID_REUSE, 1);
  #endif
+@@ -91,7 +107,7 @@
+   CURLcode res = curl_easy_perform(curl);
+ 
+   if(res != CURLE_OK) {
+-    gs_error = curl_easy_strerror(res);
++    gs_error = res == CURLE_SSL_PINNEDPUBKEYNOTMATCH ? "Sunshine key changed" : curl_easy_strerror(res);
+     return GS_FAILED;
+   } else if (data->memory == NULL) {
+     return GS_OUT_OF_MEMORY;
+--- http.h
++++ http.h
+@@ -29,6 +29,7 @@
+   size_t size;
+ } HTTP_DATA, *PHTTP_DATA;
+ 
++int http_pin(const char* path);
+ int http_init(const char* keyDirectory, int logLevel);
+ PHTTP_DATA http_create_data();
+ int http_request(char* url, PHTTP_DATA data);
+--- mkcert.c
++++ mkcert.c
+@@ -21,7 +21,7 @@
+ #include <openssl/crypto.h>
+ #include <openssl/pem.h>
+ #include <openssl/conf.h>
+-#include <openssl/pkcs12.h>
++#include <limits.h>
+ #include <openssl/rsa.h>
+ 
+ static const int NUM_BITS = 2048;
+@@ -31,41 +31,32 @@
+ int mkcert(X509 **x509p, EVP_PKEY **pkeyp, int bits, int serial, int years);
+ 
+ CERT_KEY_PAIR mkcert_generate() {
+-    BIO *bio_err;
+     X509 *x509 = NULL;
+     EVP_PKEY *pkey = NULL;
+-    PKCS12 *p12 = NULL;
+-
+-    bio_err = BIO_new_fp(stderr, BIO_NOCLOSE);
+-
+     mkcert(&x509, &pkey, NUM_BITS, SERIAL, NUM_YEARS);
+-
+-    p12 = PKCS12_create("limelight", "GameStream", pkey, x509, NULL, 0, 0, 0, 0, 0);
+-
+-    BIO_free(bio_err);
+-
+-    return (CERT_KEY_PAIR) {x509, pkey, p12};
++    return (CERT_KEY_PAIR) {x509, pkey};
+ }
+ 
+-void mkcert_free(CERT_KEY_PAIR certKeyPair) {
+-    X509_free(certKeyPair.x509);
+-    EVP_PKEY_free(certKeyPair.pkey);
+-    PKCS12_free(certKeyPair.p12);
++void mkcert_free(CERT_KEY_PAIR pair) {
++    X509_free(pair.x509);
++    EVP_PKEY_free(pair.pkey);
+ }
+ 
+-void mkcert_save(const char* certFile, const char* p12File, const char* keyPairFile, CERT_KEY_PAIR certKeyPair) {
+-    FILE* certFilePtr = fopen(certFile, "w");
+-    FILE* keyPairFilePtr = fopen(keyPairFile, "w");
+-    FILE* p12FilePtr = fopen(p12File, "wb");
+-
+-    //TODO: error check
+-    PEM_write_PrivateKey(keyPairFilePtr, certKeyPair.pkey, NULL, NULL, 0, NULL, NULL);
+-    PEM_write_X509(certFilePtr, certKeyPair.x509);
+-    i2d_PKCS12_fp(p12FilePtr, certKeyPair.p12);
+-
+-    fclose(p12FilePtr);
+-    fclose(certFilePtr);
+-    fclose(keyPairFilePtr);
++int mkcert_save(const char* cert, const char* key, CERT_KEY_PAIR pair) {
++    char certTmp[PATH_MAX + 5], keyTmp[PATH_MAX + 5];
++    snprintf(certTmp, sizeof(certTmp), "%s.new", cert);
++    snprintf(keyTmp, sizeof(keyTmp), "%s.new", key);
++    FILE *k = fopen(keyTmp, "w"), *c = fopen(certTmp, "w");
++    int ok = k && c && pair.pkey && pair.x509 &&
++        PEM_write_PrivateKey(k, pair.pkey, NULL, NULL, 0, NULL, NULL) == 1 &&
++        PEM_write_X509(c, pair.x509) == 1;
++    if (k && fclose(k)) ok = 0;
++    if (c && fclose(c)) ok = 0;
++    // Only an installed certificate marks a complete identity.
++    if (ok && !rename(keyTmp, key) && !rename(certTmp, cert)) return 1;
++    remove(keyTmp);
++    remove(certTmp);
++    return 0;
+ }
+ 
+ int mkcert(X509 **x509p, EVP_PKEY **pkeyp, int bits, int serial, int years) {
+--- mkcert.h
++++ mkcert.h
+@@ -19,14 +19,12 @@
+ #pragma once
+ 
+ #include <openssl/x509v3.h>
+-#include <openssl/pkcs12.h>
+ 
+ typedef struct _CERT_KEY_PAIR {
+     X509 *x509;
+     EVP_PKEY *pkey;
+-    PKCS12 *p12;
+ } CERT_KEY_PAIR, *PCERT_KEY_PAIR;
+ 
+ CERT_KEY_PAIR mkcert_generate();
+ void mkcert_free(CERT_KEY_PAIR);
+-void mkcert_save(const char* certFile, const char* p12File, const char* keyPairFile, CERT_KEY_PAIR certKeyPair);
++int mkcert_save(const char* certFile, const char* keyPairFile, CERT_KEY_PAIR certKeyPair);

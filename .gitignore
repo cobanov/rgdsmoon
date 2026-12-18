@@ -2,3 +2,8 @@
 /dist/
 /data/
 .DS_Store
+*.bmp
+*.264
+*.pem
+*.p12
+*.pub

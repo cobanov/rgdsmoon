@@ -3,7 +3,6 @@
 #include "host.h"
 #include <future>
 #include <chrono>
-#include <array>
 
 struct Pad {
     int flags=0;
@@ -24,7 +23,7 @@ struct Pad {
 
 struct App {
     enum Page {Address,Connecting,Loading,Pairing,Library,ConfirmQuit,Quitting,Starting,Playing,Failed};
-    enum Action {Dot=10,Erase,Clear,Connect,Back,Previous,Next,Quality,End,Left,Right,Esc,Enter,ScrollUp,ScrollDown,Touchpad,AskQuit,QuitGame,Choose=100};
+    enum Action {Dot=10,Erase,Clear,Connect,Back,Previous,Next,Quality,End,Left,Right,Esc,ScrollUp,ScrollDown,Touchpad,AskQuit,QuitGame,Choose=100};
     View &v;
     Host host;
     Page page=Address;

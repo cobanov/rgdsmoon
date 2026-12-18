@@ -1,39 +1,59 @@
 # <img src="assets/icon.png" width="40" alt=""> Moonlight for RG DS
 
-A native C++ client for Sunshine on BananaOS. The upper screen displays the stream. The lower touchscreen works as a relative trackpad and provides mouse buttons, scrolling and Escape. The built-in gamepad is forwarded as controller one.
+Stream an app or a game from a PC running [Sunshine](https://github.com/LizardByte/Sunshine) to an Anbernic RG DS or RG DS Plus running BananaOS. The upper screen shows the PC. Use the lower screen as a trackpad and the handheld controls as player one.
 
-## Use
+<p align="center">
+  <img src="docs/address.png" width="30%" alt="Connecting to a PC">
+  <img src="docs/library.png" width="30%" alt="Choosing an app and resolution">
+  <img src="docs/controls.png" width="30%" alt="Trackpad and mouse controls on the lower screen">
+</p>
 
-Launch Moonlight, enter the PC’s IPv4 address and tap **Connect**. Use the default Sunshine ports on a trusted local network. On first connection enter the four-digit code in Sunshine’s PIN tab. Choose an app or resume the session already running. The resolution button cycles through 360p, 480p and 576p at a target of 30 FPS. Start at 360p on the RG DS Plus. This build uses software H.264 decoding.
+## Install
+
+Select **Moonlight** in the BananaOS Store once the catalog entry is available. The [ARM64 release ZIP](https://github.com/cobanov/rgdsmoon/releases/latest) is the package used by the Store. It contains the launcher and binary for BananaOS. Extracting the ZIP by itself does not create a menu entry.
+
+## Connect
+
+1. Start Sunshine on a PC on the same trusted network. Use its default ports. Enter the PC’s IPv4 address and tap **Connect**.
+2. On the first connection, enter the four digits shown on the handheld in Sunshine’s **PIN** tab on the PC.
+3. Choose an app or resume the session. Start at **360p**. Tap the resolution button to try 480p or 576p. All profiles target 30 FPS using software H.264 decoding. Higher resolutions can drop frames.
+4. Drag to move the pointer and tap to click. The touch controls include left and right click, scrolling and Escape. The built-in controller goes to the PC.
 
 **Disconnect** leaves the remote app running. **Quit app on PC** on the resume screen stops it after confirmation. Save any work first.
 
-This is a temporary test build. Keep its folder in RAM under `/run/banana/rgdsmoon`. Pairing data in `data/` includes a private client key. Do not share it. Restarting the handheld clears the temporary install and requires pairing again.
+### Pairing and storage
+
+The Store preserves `data/` across updates and removal. It contains the last address, the client identity including a private key, and the saved public key for each PC. Keep this folder private. A copy of the card can contain a working client identity. Revoke the client in Sunshine before giving away the card.
+
+If **Sunshine key changed** appears, check the PC and address first. After a verified reinstall or replacement, close the client, remove only the matching `data/host-<IPv4>.pub` file from the app folder and pair again. The temporary development build used a separate pairing in RAM. A fresh Store install needs its own PIN.
 
 ## Build on Debian 13 ARM64
 
-Install the compiler and headers, then build from the repository root.
+The app uses BananaOS's SDL2 panel driver and Inter font. Run these commands from the repository root.
 
 ```sh
-sudo apt-get install build-essential git ca-certificates curl patch xz-utils cmake pkg-config libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libexpat1-dev uuid-dev libcurl4-openssl-dev
+sudo apt-get install build-essential git ca-certificates curl patch xz-utils cmake pkg-config libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libexpat1-dev uuid-dev libcurl4-openssl-dev fonts-dejavu-core ffmpeg zip
 ./prepare.sh
 ./build.sh
+./scripts/package.sh
 ```
 
-Copy `build/cmake/rgdsmoon` to the app folder as `moon` together with `launch.sh`. Run the launcher from the BananaOS menu while it owns the displays. The target uses BananaOS's SDL2 panel driver and Inter font.
+The package script runs the offline tests, then creates a versioned ZIP and SHA-256 checksum in `dist/`. It stages an explicit list of files and never copies pairing data. The release also includes a source bundle. It contains the patched sources in `build/vendor`, FFmpeg's source archive, and Debian source packages for the statically linked Opus and UUID libraries in `debian-sources/`. With the development packages installed, run `./build-ffmpeg.sh` in place of `./prepare.sh` when using that bundle. Then run the two remaining commands.
 
 ## Tests
 
-Run in a temporary directory. The screen tests create sample BMP files. The H.264 test expects one sample frame.
+`./scripts/test.sh` tests screen layout and touch targets at both panel sizes, input validation, video decoding, controller detection and a failed private key write. Set `UI_FONT` to a font path or `TEST_FRAME` to a single 640 × 360 H.264 test frame to override the defaults.
+
+To test the release with the BananaOS Store manager and the catalog containing this app, run
 
 ```sh
-./moon --screens /usr/share/banana/banana/fonts/Inter-SemiBold.ttf
-ffmpeg -f lavfi -i testsrc2=size=640x360:rate=30 -frames:v 1 -pix_fmt yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -x264-params slices=3 -f h264 test.264
-./moon --test test.264
+python3 scripts/test-store.py /path/to/rocknixds-store /path/to/store/catalog.json dist/rgdsmoon-0.1.0-aarch64.zip
 ```
 
-The CLI also supports `--probe HOST` for server status and app IDs and `--pair HOST` for interactive pairing. `--stream-test HOST APP_ID` starts or resumes that app, decodes for eight seconds and disconnects without recording the stream. The host session remains active.
+The test uses temporary directories for both device profiles. It checks media, installation, a damaged download, upgrade, removal and preservation of a dummy key.
 
-## Sources
+For live tests use a disposable working directory. The executable stores its identity relative to that directory. Use `moon --pair HOST` to pair and `moon --probe HOST` to read app IDs. Use `moon --stream-test HOST APP_ID` to start or resume that app, decode for eight seconds and disconnect. The host app remains open.
 
-The client uses [Moonlight Embedded 2.7.1](https://github.com/moonlight-stream/moonlight-embedded/tree/v2.7.1) and its pinned moonlight-common-c and ENet submodules. The local patch adjusts client identity, private key storage, timeouts and cancellation. The media pipeline uses [FFmpeg](https://ffmpeg.org/) 7.1.3, Opus and SDL2. This project is distributed under GPLv3. See LICENSE.
+## Sources and licenses
+
+This independent client is distributed under [GPLv3](LICENSE). It uses [Moonlight Embedded 2.7.1](https://github.com/moonlight-stream/moonlight-embedded/tree/v2.7.1) and its pinned moonlight-common-c and ENet submodules. The local patch changes pairing, saved identities, server key checks, response limits, timeouts and cancellation. The media pipeline uses [FFmpeg](https://ffmpeg.org/) 7.1.3, Opus and SDL2. Notices for bundled libraries are in the package's `licenses/` directory.
