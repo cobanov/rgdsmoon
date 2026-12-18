@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Moonlight">
+  <defs>
+    <linearGradient id="sky" x2=".25" y2="1">
+      <stop stop-color="#101448"/>
+      <stop offset=".56" stop-color="#303dc5"/>
+      <stop offset="1" stop-color="#429fff"/>
+    </linearGradient>
+    <linearGradient id="light" x2=".3" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#b3edff"/>
+    </linearGradient>
+    <clipPath id="frame"><rect x="6" y="6" width="244" height="244" rx="54"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0H256V256H0Z"/>
+    <path fill="url(#light)" d="M129 35A81 81 0 1 0 211 145A77 77 0 0 1 129 35Z"/>
+    <path fill="#fff" d="M181 42Q184 71 211 74Q184 77 181 106Q178 77 151 74Q178 71 181 42Z"/>
+    <circle cx="219" cy="108" r="6" fill="#8beeff"/>
+    <path fill="#2635a4" d="M0 201L50 170 125 223 203 177 256 206V256H0Z"/>
+    <path fill="#11194f" d="M0 227L69 203 124 226 193 196 256 220V256H0Z"/>
+    <rect x="6" y="6" width="244" height="244" rx="54" fill="none" stroke="#7ea7ff" stroke-width="14"/>
+  </g>
+</svg>

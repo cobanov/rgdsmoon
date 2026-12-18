@@ -1,4 +1,4 @@
-# Moonlight for RG DS
+# <img src="assets/icon.png" width="40" alt=""> Moonlight for RG DS
 
 A native C++ client for Sunshine on BananaOS. The upper screen displays the stream. The lower touchscreen works as a relative trackpad and provides mouse buttons, scrolling and Escape. The built-in gamepad is forwarded as controller one.
 
