@@ -44,7 +44,15 @@ For Wake, enter a 12-digit hexadecimal MAC in **Edit name or address**. **Wake P
 
 Optional automatic reconnect waits 1, 2 and 4 seconds after an interruption. It resumes only the same running app on a verified PC. A changed identity or revoked pairing stops recovery. Use Cancel to stop waiting. If a display request fails, retry with matching disabled.
 
-The default profile asks Sunshine to match the display when you launch or resume. On Windows, the captured display must support the requested resolution. In [Sunshine display configuration](https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2configuration.html#dd_configuration_option), set `dd_configuration_option = verify_only`, `dd_resolution_option = auto` and `dd_config_revert_on_disconnect = enabled` to restore the display when the last client disconnects. Set `dd_refresh_rate_option = disabled` to keep your monitor refresh rate. These host settings apply to other clients too. If the host ignores the request, the stream can still have black bars.
+### Windows display matching
+
+Launch and Resume send the native panel dimensions and request display matching. A 1024 × 768 stream can still show a scaled 2560 × 1440 desktop if Windows rejects the monitor mode. Check the captured monitor and its refresh rate in the Sunshine log.
+
+1. In [Sunshine display configuration](https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2configuration.html#dd_configuration_option), select the intended monitor. Use `verify_only` for an already active monitor. An inactive virtual screen needs activation. Choose `ensure_active` to keep other displays enabled or `ensure_only_display` to temporarily turn them off.
+2. Set `dd_resolution_option = auto` and `dd_config_revert_on_disconnect = enabled`. Confirm **Match PC display** is Automatic with the Native preset, or On.
+3. Check that Windows offers the requested resolution **and** refresh rate on that monitor. Automatic refresh asks for 30 Hz with a 30 FPS stream. A virtual monitor may need 1024 × 768 added to its [driver mode list](https://github.com/VirtualDrivers/Virtual-Display-Driver). For a physical screen, use a supported mode.
+4. To stream 30 FPS with a 60 Hz desktop, set both resolution and refresh rate to Auto and add a [mixed mode remapping](https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2configuration.html#dd_mode_remapping) for 1024 × 768 at 30 FPS to 1024 × 768 at 60 Hz. Keep other existing rules. Alternatively, disable refresh adjustment if the current rate is supported at the requested resolution.
+5. After saving, restart Sunshine when the host session can safely end. Reconnect and check **Desktop resolution** in the log. Disconnect the last client and confirm the previous monitor, resolution and refresh rate return. Host settings also affect other Moonlight clients.
 
 ### Pairing and storage
 
