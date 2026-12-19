@@ -1,10 +1,16 @@
 # RGDSMoon development plan
 
-**19 December 2026 · Local v0.6.0 interface update** for BananaOS on RG DS and RG DS Plus. The baseline was v0.1.1 at `921bfe9`.
+**19 December 2026 · v0.7.0 release** for BananaOS on RG DS and RG DS Plus. The baseline was v0.1.1 at `921bfe9`.
 
 **First outcome** — Open Moonlight, select a saved computer and launch or resume an app. A returning player should never have to retype a known address or rebuild a video profile after disconnecting.
 
-**Release held for device testing.** The four feature milestones are combined in one local candidate. Checked items have implementation or offline evidence. Open items include partly implemented work that still needs measurements or a real host. The RG DS Plus has the candidate installed. GitHub and Store publication remain on hold.
+## v0.7.0 release
+
+- [Release assets](https://github.com/cobanov/rgdsmoon/releases/tag/v0.7.0) and [BananaOS Store submission](https://github.com/Bananalinux/BananaLinux/pull/581) are tracked separately. The older milestones below describe development builds.
+- Video settings offer Auto, 30 FPS and 60 FPS globally and per PC. Auto requests 60 FPS on Plus and 30 FPS on RG DS. Launch and Resume use the same profile. The client reads v1 settings and saves the new frame rate in v2. Older clients may open newer metadata read-only.
+- The lower trackpad now measures 520 × 316 logical units, up from 468 × 256. Direct pointer mode fits the stream aspect ratio inside the new pad. Both screen sizes passed layout and navigation checks.
+- The Plus reported two 1024 × 768 panels at 60 Hz. The installed v0.7.0 build passed native H.264 decoding and 80 offscreen renders. A separate 12-second on-device test decoded and drew 720 motion frames offscreen at 6 Mbps with zero skips and a 13.7 ms p95 decode time.
+- Earlier live Plus tests verified 1024 × 768 on Launch and Resume at 30 FPS with a 60 Hz Windows desktop and confirmed monitor restoration. Sustained live 60 FPS, physical touch accuracy and the original RG DS still need hardware measurements.
 
 ## v0.6.0 interface update
 
@@ -35,7 +41,7 @@
 - The discovery implementation uses a three-second, user-initiated IPv4 mDNS query and SRV/A matching on Sunshine’s default port. It requires no system discovery daemon. A discovered address is only a suggestion. The public key must authenticate a move. If verification fails the original record stays intact.
 - Fixed one-to-one button swaps avoid duplicate remote mappings. Relative zoom uses an estimated pointer. Zoom pauses after two consecutive seconds with at least three presentation skips each. Automatic bitrate means preset values. This build exposes H.264 at 30 FPS only.
 - The Plus reconnected on 19 December. Isolated checks passed on BananaOS 0.8.0. No installed profiles were used. The regular RG DS and an idle Sunshine test PC remain outstanding. The private backup was verified before upgrading the Plus.
-- The proposed [Store description](docs/store-v0.5.patch) applies to the separate catalog checkout. The staged media and description passed Store simulation. Apply them only alongside the matching release.
+- The staged v0.5 media and description passed Store simulation. The Store PR now tracks the latest release.
 
 ### RG DS Plus verification on 19 December 2026
 

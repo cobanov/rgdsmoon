@@ -8,11 +8,17 @@ Stream an app or a game from a PC running [Sunshine](https://github.com/LizardBy
   <img src="docs/settings.png" width="30%" alt="Video settings on the lower screen">
 </p>
 
-**v0.7.0 development build.** The Plus now targets 60 FPS by default. The public Store may contain an earlier build.
+**[v0.7.0](https://github.com/cobanov/rgdsmoon/releases/tag/v0.7.0)** adds a larger trackpad and a frame rate setting for each PC. Auto targets 60 FPS on RG DS Plus and 30 FPS on RG DS. Actual frame rates depend on the host, network and handheld.
+
+<p align="center">
+  <img src="docs/controls.png" width="30%" alt="Expanded trackpad with scrolling and click controls">
+  <img src="docs/frame-rate.png" width="30%" alt="Frame rate choices">
+  <img src="docs/keyboard.png" width="30%" alt="Touch keyboard">
+</p>
 
 ## Install
 
-Select **Moonlight** in the BananaOS Store once the catalog entry is available. The [ARM64 release ZIP](https://github.com/cobanov/rgdsmoon/releases/latest) is the package used by the Store. It contains the launcher and binary for BananaOS. Extracting the ZIP by itself does not create a menu entry.
+Select **Moonlight** in the BananaOS Store once the [catalog entry](https://github.com/Bananalinux/BananaLinux/pull/581) is available. The [ARM64 release ZIP](https://github.com/cobanov/rgdsmoon/releases/latest) is the package used by the Store. It contains the launcher and binary for BananaOS. Extracting the ZIP by itself does not create a menu entry.
 
 ## Connect
 
@@ -58,7 +64,7 @@ Launch and Resume send the native panel dimensions and request display matching.
 
 The Store keeps the private client identity and saved public keys in `data/` through updates and removal. Keep a private backup before upgrading. Revoke the client in Sunshine before giving away the card.
 
-`data/computers.conf` holds up to 32 saved PCs, preferences and app history. Migration imports legacy last-address and host-key filenames once. The legacy address is a suggestion. Invalid or newer metadata opens read-only. Preserve it and use a compatible version for recovery. Only previously paired PCs can connect in that mode. Artwork under `data/art/` is disposable and capped at 16 MiB per PC.
+`data/computers.conf` holds up to 32 saved PCs, preferences and app history. Version 0.7.0 reads the older profile format and saves frame rate preferences in format 2. Back up the data directory before downgrading. Migration imports legacy last-address and host-key filenames once. The legacy address is a suggestion. Invalid or newer metadata opens read-only. Preserve it and use a compatible version for recovery. Only previously paired PCs can connect in that mode. Artwork under `data/art/` is disposable and capped at 16 MiB per PC.
 
 Check **Sunshine key changed** on the PC before using **Review local trust**. A confirmed reset removes only the selected saved server key. Editing an address offers a check against the old key. An unverified address can be saved as a separate PC. Forget removes that local PC’s metadata, server key and covers. Server-side revocation is separate.
 
@@ -82,7 +88,7 @@ The package script runs the offline tests, then creates a versioned ZIP and SHA-
 To test the release with the BananaOS Store manager and the catalog containing this app, run
 
 ```sh
-python3 scripts/test-store.py /path/to/rocknixds-store /path/to/store/catalog.json dist/rgdsmoon-0.6.0-aarch64.zip dist/rgdsmoon-0.5.0-aarch64.zip
+python3 scripts/test-store.py /path/to/rocknixds-store /path/to/store/catalog.json dist/rgdsmoon-0.7.0-aarch64.zip dist/rgdsmoon-0.1.0-aarch64.zip
 ```
 
 The Store test uses temporary directories for both models. Supply a previous ZIP to exercise upgrade and rollback. It checks tile media, checksum rejection, reinstall and preservation of dummy pairing and profile files.
