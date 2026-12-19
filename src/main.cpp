@@ -17,7 +17,7 @@ static int cli(char **argv) {
         SDL_Quit();
         return 0;
     }
-    if(action=="--test") return media::selfTest(argv[2]);
+    if(action=="--test" || action=="--test-native") return media::selfTest(argv[2],action=="--test-native");
     if(action!="--probe" && action!="--pair" && action!="--stream-test") return 2;
     Host host; host.address=argv[2];
     if(!host.connect()) {puts(host.error.c_str());return 1;}
@@ -32,7 +32,7 @@ static int cli(char **argv) {
     for(size_t i=0;i<host.games.size();++i) if(host.games[i].id==atoi(argv[3])) index=int(i);
     if(index<0) return 2;
     SDL_Init(SDL_INIT_AUDIO|SDL_INIT_TIMER);
-    if(!host.launch(index,profiles[0])) { printf("%s: stage %d\n",host.error.c_str(),int(media::stage));return 1; }
+    if(!host.launch(index,streamProfiles(1024,768)[0])) { printf("%s: stage %d\n",host.error.c_str(),int(media::stage));return 1; }
     for(int i=0;i<80 && !media::ended;i++) SDL_Delay(100);
     media::stop();
     printf("Frames: %d. Audio samples: %d. Termination: %d\n",int(media::frames),int(media::samples),int(media::ended));
@@ -62,8 +62,15 @@ static int screenTest(const char* font) {
             if(!snap("pin"))return 1;
             a.page=App::Library;
             a.host.games={{1,"Desktop"},{2,"Steam Big Picture"},{3,"Playnite"},{4,"Media"},{5,"Tools"}};
+            const auto &native=a.profiles[a.profile];
+            if(!native.matchDisplay || native.w!=w || native.h!=s->h/2 ||
+               !snap("library") || v.hit(530,530)!=App::Quality)return 1;
+            for(int height:{360,480,576}) {
+                a.action(App::Quality);
+                if(a.profiles[a.profile].matchDisplay || a.profiles[a.profile].h!=height)return 1;
+            }
             a.action(App::Quality);
-            if(a.profile!=1||!snap("library"))return 1;
+            if(a.profile!=0)return 1;
             a.action(App::Next);if(a.focus!=4)return 1;
             a.host.server.currentGame=1;
             a.action(App::AskQuit);
@@ -131,7 +138,7 @@ int main(int argc,char **argv) {
     if(argc>1) {
         std::string mode=argv[1];
         if((mode=="--pad" && argc==2) ||
-           ((mode=="--test" || mode=="--probe" || mode=="--pair") && argc==3) ||
+           ((mode=="--test" || mode=="--test-native" || mode=="--probe" || mode=="--pair") && argc==3) ||
            (mode=="--stream-test" && argc==4)) return cli(argv);
         if(mode!="--screens" || argc!=3) return 2;
     }

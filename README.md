@@ -16,8 +16,10 @@ Select **Moonlight** in the BananaOS Store once the catalog entry is available. 
 
 1. Start Sunshine on a PC on the same trusted network. Use its default ports. Enter the PC’s IPv4 address and tap **Connect**.
 2. On the first connection, enter the four digits shown on the handheld in Sunshine’s **PIN** tab on the PC.
-3. Choose an app or resume the session. Start at **360p**. Tap the resolution button to try 480p or 576p. All profiles target 30 FPS using software H.264 decoding. Higher resolutions can drop frames.
+3. Choose an app or resume the session. The default matches the top panel at **1024 × 768** on RG DS Plus or **640 × 480** on RG DS. Press Y or tap the resolution button to cycle through 360p, 480p and 576p if software H.264 decoding drops frames. These widescreen profiles leave the host resolution alone. All profiles target 30 FPS.
 4. Drag to move the pointer and tap to click. The touch controls include left and right click, scrolling and Escape. The built-in controller goes to the PC.
+
+The default profile asks Sunshine to match the display when you launch or resume. On Windows, the captured display must support the requested resolution. In [Sunshine display configuration](https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2configuration.html#dd_configuration_option), set `dd_configuration_option = verify_only`, `dd_resolution_option = auto` and `dd_config_revert_on_disconnect = enabled` to restore the display when the last client disconnects. Set `dd_refresh_rate_option = disabled` to keep your monitor refresh rate. These host settings apply to other clients too. If the host ignores the request, the stream can still have black bars.
 
 **Disconnect** leaves the remote app running. **Quit app on PC** on the resume screen stops it after confirmation. Save any work first.
 

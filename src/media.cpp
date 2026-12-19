@@ -129,10 +129,10 @@ int start(SERVER_INFORMATION& server,STREAM_CONFIGURATION& config) {
     return LiStartConnection(&server,&config,&callbacks,&video,&audio,nullptr,0,nullptr,0);
 }
 void stop() { LiStopConnection(); }
-int selfTest(const char *path) {
+int selfTest(const char *path,bool native) {
     std::ifstream f(path,std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(f)),{});
-    if(bytes.empty() || setup(VIDEO_FORMAT_H264,640,360,30,nullptr,0)) return 1;
+    if(bytes.empty() || setup(VIDEO_FORMAT_H264,native?screenW:640,native?screenH:360,30,nullptr,0)) return 1;
     LENTRY entry{}; entry.data=bytes.data(); entry.length=bytes.size();
     DECODE_UNIT unit{}; unit.bufferList=&entry; unit.fullLength=entry.length;
     auto start=std::chrono::steady_clock::now();
@@ -140,8 +140,9 @@ int selfTest(const char *path) {
     double dt=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
     auto *s=SDL_CreateRGBSurfaceWithFormat(0,screenW,screenH,32,SDL_PIXELFORMAT_ARGB8888);
     bool ok=s && draw(s) && !draw(s) && frames==60 && front[0]!=front[outW-1];
+    if(native) ok=ok && outW==screenW && outH==screenH && codec->width==outW && codec->height==outH;
     if(s) SDL_FreeSurface(s);
-    printf("H264 %d frames, %.1f ms/frame incl. scale, %s\n",int(frames),1000*dt/60,ok?"PASS":"FAIL");
+    printf("H264 %dx%d, %d frames, %.1f ms/frame incl. scale, %s\n",outW,outH,int(frames),1000*dt/60,ok?"PASS":"FAIL");
     releaseVideo();
     return !ok;
 }

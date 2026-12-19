@@ -3,6 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 exe=$PWD/build/cmake/rgdsmoon
+"$PWD/build/cmake/request-test"
 font=${UI_FONT:-/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -15,8 +16,15 @@ fi
 cd "$tmp"
 "$exe" --screens "$font"
 "$exe" --test test.264
+if [ -n "${NATIVE_FRAME:-}" ]; then
+    "$exe" --test-native "$NATIVE_FRAME"
+elif command -v ffmpeg >/dev/null; then
+    ffmpeg -loglevel error -f lavfi -i testsrc2=size=1024x768:rate=30 -frames:v 1 -pix_fmt yuv420p \
+        -c:v libx264 -preset ultrafast -tune zerolatency -x264-params slices=3 -f h264 native.264
+    "$exe" --test-native native.264
+fi
 "$exe" --pad
-for mode in --probe --pair --stream-test --screens --test --unknown; do
+for mode in --probe --pair --stream-test --screens --test --test-native --unknown; do
     rc=0
     "$exe" "$mode" || rc=$?
     test "$rc" = 2

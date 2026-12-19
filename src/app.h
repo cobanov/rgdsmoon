@@ -25,6 +25,7 @@ struct App {
     enum Page {Address,Connecting,Loading,Pairing,Library,ConfirmQuit,Quitting,Starting,Playing,Failed};
     enum Action {Dot=10,Erase,Clear,Connect,Back,Previous,Next,Quality,End,Left,Right,Esc,ScrollUp,ScrollDown,Touchpad,AskQuit,QuitGame,Choose=100};
     View &v;
+    const std::array<Profile,4> profiles;
     Host host;
     Page page=Address;
     Pad pad;
@@ -35,7 +36,7 @@ struct App {
     SDL_FingerID finger=-1;
     std::future<bool> task;
     string notice;
-    explicit App(View &view):v(view) {
+    explicit App(View &view):v(view),profiles(streamProfiles(view.w,view.out->h/2)) {
         std::ifstream in("data/last-host");
         string value; in>>value;
         in_addr ip{};
@@ -61,7 +62,9 @@ struct App {
             v.text(v.small,320,414,"PAIRED   /   "+std::to_string(n)+(n==1?" APP":" APPS"),mint);
             v.button(24,500,166,60,"Hosts",Back);
             v.text(v.label,320,530,"Select app");
-            v.button(450,500,166,60,std::to_string(profiles[profile].h)+"p  /  30",Quality,blue);
+            const Profile &p=profiles[profile];
+            v.button(450,500,166,60,p.matchDisplay?std::to_string(p.w)+" x "+std::to_string(p.h)
+                :std::to_string(p.h)+"p  /  30",Quality,blue);
             int first=focus/4*4;
             for(int i=first;i<std::min(first+4,n);i++)
                 v.button(24,577+72*(i-first),592,62,host.games[i].name,Choose+i,i==focus?sky:navy);
@@ -153,13 +156,13 @@ struct App {
             }
         } else if(page==Library) {
             if(key==AskQuit && host.server.currentGame) page=ConfirmQuit;
-            if(key==Quality) profile=(profile+1)%3;
+            if(key==Quality) profile=(profile+1)%profiles.size();
             if(key==Previous && focus>=4) focus=focus/4*4-4;
             if(key==Next && focus/4*4+4<int(host.games.size())) focus=focus/4*4+4;
             if(key>=Choose && key-Choose<int(host.games.size())) {
                 focus=key-Choose;
                 page=Starting;
-                media::configure(v.w,v.px(480));
+                media::configure(v.w,v.out->h/2);
                 task=std::async(std::launch::async,[this]{return host.launch(focus,profiles[profile]);});
             }
         }

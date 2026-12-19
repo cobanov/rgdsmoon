@@ -65,7 +65,8 @@ struct Host {
         config.supportedVideoFormats=VIDEO_FORMAT_H264;
         config.encryptionFlags=ENCFLG_ALL;
         config.colorSpace=COLORSPACE_REC_709;
-        if(gs_start_app(&server,&config,games.at(index).id,false,false,1)!=GS_OK)
+        // Sunshine honors the requested mode on launch and resume when SOPS is set.
+        if(gs_start_app(&server,&config,games.at(index).id,profile.matchDisplay,false,1)!=GS_OK)
             return fail("Sunshine could not start this app");
         if(interrupt) return false;
         if(media::start(server.serverInfo,config)!=0)

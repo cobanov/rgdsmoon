@@ -18,3 +18,7 @@ add_executable(rgdsmoon src/main.cpp src/media.cpp)
 target_include_directories(rgdsmoon PRIVATE ${ff}/include)
 target_compile_options(rgdsmoon PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(rgdsmoon PRIVATE gamestream PkgConfig::UI ${ff}/lib/libavcodec.a ${ff}/lib/libswscale.a ${ff}/lib/libavutil.a libopus.a Threads::Threads m)
+
+add_executable(request-test scripts/request-test.cpp)
+target_link_libraries(request-test PRIVATE gamestream PkgConfig::UI)
+target_link_options(request-test PRIVATE -Wl,--wrap=http_request)
