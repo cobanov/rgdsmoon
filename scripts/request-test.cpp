@@ -39,6 +39,11 @@ int main() {
                 if (h.launch(0, p) || !checked || h.config.bitrate != p.kbps)
                     return 1;
                 Settings s = defaults();
+                auto automatic = videoProfile(s, width, width * 3 / 4, i - 1);
+                if (automatic.fps != (width == 1024 ? 60 : 30))
+                    return 1;
+                s[FrameRate] = 2;
+                expectedMode.replace(expectedMode.size() - 2, 2, "60");
                 s[Resolution] = i - 1;
                 s[HostSound] = 1;
                 s[Bitrate] = 3;
@@ -47,7 +52,12 @@ int main() {
                 match = !match;
                 checked = false;
                 if (h.launch(0, videoProfile(s, width, width * 3 / 4)) || !checked ||
-                    h.config.bitrate != 3000)
+                    h.config.bitrate != 3000 || h.config.fps != 60)
+                    return 1;
+                s[FrameRate] = 1;
+                expectedMode.replace(expectedMode.size() - 2, 2, "30");
+                checked = false;
+                if (h.launch(0, videoProfile(s, width, width * 3 / 4)) || !checked || h.config.fps != 30)
                     return 1;
             }
         }

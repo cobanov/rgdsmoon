@@ -2,7 +2,7 @@
 // A per-PC choice always includes a way back to the global value.
 inline std::vector<int> fieldsFor(int tab, bool local) {
     if (tab == 0)
-        return {Resolution, Bitrate, MatchPC};
+        return {Resolution, Bitrate, FrameRate, MatchPC};
     if (tab == 1)
         return {Volume, Muted, HostSound};
     if (tab == 2)
@@ -60,10 +60,11 @@ void App::drawSettings() {
     auto vid = videoProfile(effective, v.w, panelH());
     const char *tabs[] = {"Video", "Audio", "Pointer", "Gamepad", "General"};
     const string tips[] = {
-        vid.matchDisplay ? "Sunshine will try to match the display." : "Keep the PC display unchanged.",
+        live ? "Video changes apply on reconnect." :
+            vid.matchDisplay ? "Sunshine will try to match the display." : "Keep the PC display unchanged.",
         "Local volume and PC audio are independent.", "Tap to click or hold to start a drag.",
         "Button swaps apply to the game only.", "Choose how Moonlight connects and opens tools."};
-    string summary = category == 0 ? dimensions(vid) + "   ·   30 FPS   ·   " + to_string(vid.kbps) + " kbps"
+    string summary = category == 0 ? dimensions(vid) + "   ·   " + to_string(vid.fps) + " FPS   ·   " + to_string(vid.kbps) + " kbps"
                      : local       ? pc()->name
                                    : "All computers";
     if (local && focus >= Setting && focus < Setting + OptionsCount)
@@ -79,8 +80,7 @@ void App::drawSettings() {
     }
     if (fields.size() == 3)
         v.text(v.small, 320, 831,
-               category == 0 ? "Video changes apply on the next connection."
-                             : "Mute affects only this handheld.",
+               "Mute affects only this handheld.",
                muted, 580);
     v.button(20, 861, 152, 64, "Back", Back, blue);
     v.button(182, 861, 188, 64, "Reset all", Reset);
@@ -121,6 +121,8 @@ void App::drawPicker() {
             int num = i - (inherit ? 1 : 0), y = 566 + i * step;
             string s = num < 0 ? "Default · " + settingValue(picking, draft.global[picking])
                                : settingValue(picking, num);
+            if (picking == FrameRate && num == 0)
+                s = "Auto · " + std::to_string(videoProfile(defaults(), v.w, panelH()).fps) + " FPS";
             if (picking == Resolution && num == 0)
                 s = "Native · " + std::to_string(v.w) + " × " + std::to_string(panelH());
             bool active = num == picked;

@@ -83,6 +83,7 @@ enum Option {
     Compact,
     Remember,
     Reconnect,
+    FrameRate,
     OptionsCount
 };
 struct OptionSpec {
@@ -107,7 +108,8 @@ inline constexpr std::array<OptionSpec, OptionsCount> specs{{{"Resolution", 3, 0
                                                              {"Menu shortcut", 2, 0},
                                                              {"Show status", 1, 1},
                                                              {"Remember last PC", 1, 1},
-                                                             {"Auto reconnect", 1, 0}}};
+                                                             {"Auto reconnect", 1, 0},
+                                                             {"Frame rate", 2, 0}}};
 using Settings = std::array<int, OptionsCount>;
 inline Settings defaults(bool inherit = false) {
     Settings s{};
@@ -201,7 +203,7 @@ struct Preferences {
     }
     string encode() const {
         std::ostringstream o;
-        o << "RGDSM 1 " << nextId << ' ' << last << ' ' << preferred << ' ' << removing << ' ' << pcs.size()
+        o << "RGDSM 2 " << nextId << ' ' << last << ' ' << preferred << ' ' << removing << ' ' << pcs.size()
           << '\n';
         auto writeSettings = [&](const Settings &s) {
             for (int x : s)
@@ -227,10 +229,13 @@ struct Preferences {
         string magic;
         int version, n;
         if (!(in >> magic >> version >> nextId >> last >> preferred >> removing >> n) || magic != "RGDSM" ||
-            version != 1 || nextId < 1 || nextId > 1000000000 || n < 0 || n > limit)
+            (version != 1 && version != 2) || nextId < 1 || nextId > 1000000000 || n < 0 || n > limit)
             return false;
         auto settings = [&](Settings &s, int low) {
-            for (int i = 0; i < OptionsCount; i++)
+            // v1 ends after Reconnect. Older profiles inherit the panel default.
+            s = defaults(low < 0);
+            const int count = version == 1 ? FrameRate : OptionsCount;
+            for (int i = 0; i < count; i++)
                 if (!(in >> s[i]) || s[i] < low || s[i] > specs[i].max)
                     return false;
             return true;

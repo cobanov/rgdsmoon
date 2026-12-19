@@ -29,6 +29,7 @@ struct Pad {
 
 inline Profile videoProfile(const Settings &s, int w, int h, int quick = -1) {
     auto p = streamProfiles(w, h).at(quick < 0 ? s[Resolution] : quick);
+    p.fps = s[FrameRate] == 0 ? (w >= 1024 ? 60 : 30) : s[FrameRate] * 30;
     if (s[MatchPC])
         p.matchDisplay = s[MatchPC] == 1;
     if (s[Bitrate])
@@ -45,6 +46,8 @@ inline string optionValue(int field, int value) {
     switch (field) {
     case Resolution:
         return std::array<string, 4>{"Native", "640 x 360", "854 x 480", "1024 x 576"}[value];
+    case FrameRate:
+        return std::array<string, 3>{"Auto", "30 FPS", "60 FPS"}[value];
     case Bitrate:
         return value ? std::to_string(value) + " Mbps" : "Auto";
     case MatchPC:
@@ -61,10 +64,12 @@ inline string optionValue(int field, int value) {
         return value ? "On" : "Off";
     }
 }
+inline constexpr SDL_Rect touchPad{20, 550, 520, 316};
+inline constexpr SDL_Rect zoomPad{20, 568, 600, 272};
 inline SDL_Rect pointerArea(Profile video) {
-    int w = std::min(468, 256 * video.w / std::max(video.h, 1));
-    int h = std::min(256, 468 * video.h / std::max(video.w, 1));
-    return {20 + (468 - w) / 2, 568 + (256 - h) / 2, std::max(2, w), std::max(2, h)};
+    int w = std::clamp(touchPad.h * video.w / std::max(video.h, 1), 2, touchPad.w);
+    int h = std::clamp(touchPad.w * video.h / std::max(video.w, 1), 2, touchPad.h);
+    return {touchPad.x + (touchPad.w - w) / 2, touchPad.y + (touchPad.h - h) / 2, w, h};
 }
 struct Controls {
     Pad pad;
@@ -203,10 +208,10 @@ struct Controls {
         }
         return false;
     }
-    void motion(int x, int y, int w, int h, bool absolute, int speed, bool movePC) {
+    void motion(int x, int y, SDL_Rect area, bool absolute, int speed, bool movePC) {
         if (absolute) {
-            px = std::clamp((x - 20) * 639 / (w - 1), 0, 639);
-            py = std::clamp((y - 568) * 479 / (h - 1), 0, 479);
+            px = std::clamp((x - area.x) * 639 / (area.w - 1), 0, 639);
+            py = std::clamp((y - area.y) * 479 / (area.h - 1), 0, 479);
             if (movePC)
                 LiSendMousePositionEvent(px, py, 640, 480);
         } else {

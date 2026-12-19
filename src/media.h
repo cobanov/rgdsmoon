@@ -9,6 +9,7 @@ struct Profile {
     int w, h, kbps;
     bool matchDisplay;
     bool hostAudio = false;
+    int fps = 30;
 };
 // The SDL surface stacks two panels. Only the upper panel receives video.
 inline constexpr auto streamProfiles(int width, int panelHeight) {

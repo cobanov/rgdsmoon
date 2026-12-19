@@ -769,10 +769,7 @@ void App::touch(int type, int x, int y, SDL_FingerID id) {
                     c.finger = -1;
                     return;
                 }
-                c.motion(x - area.x + 20, y - area.y + 568, area.w, area.h, true, current[Speed], true);
-                c.mx = x;
-                c.my = y;
-                c.distance = 0;
+                c.motion(x, y, area, true, current[Speed], true);
                 dirty = true;
             }
         } else {
@@ -801,17 +798,10 @@ void App::touch(int type, int x, int y, SDL_FingerID id) {
         if (tool == Zoom && c.locked)
             return;
         bool absolute = current[Absolute] || tool == Zoom;
-        if (absolute && tool == Trackpad) {
-            auto area = pointerArea(video);
-            int distance = c.distance + std::abs(x - c.mx) + std::abs(y - c.my);
-            c.motion(x - area.x + 20, y - area.y + 568, area.w, area.h, true, current[Speed], true);
-            c.mx = x;
-            c.my = y;
-            c.distance = distance;
+        auto area = tool == Zoom ? zoomPad : absolute ? pointerArea(video) : touchPad;
+        c.motion(x, y, area, absolute, current[Speed], tool == Trackpad);
+        if (absolute && tool == Trackpad)
             dirty = true;
-        } else
-            c.motion(x, y, tool == Zoom ? 600 : 468, tool == Zoom ? 272 : 256, absolute, current[Speed],
-                     tool == Trackpad);
     }
 }
 void App::update() {

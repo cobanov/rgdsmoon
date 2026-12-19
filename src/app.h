@@ -350,7 +350,7 @@ struct App {
         if (live) {
             auto next = db.effective(selected);
             for (int k = Volume; k < OptionsCount; k++)
-                if (k != HostSound)
+                if (k != HostSound && k != FrameRate)
                     current[k] = next[k];
             media::gain = current[Muted] ? 0 : current[Volume];
         }

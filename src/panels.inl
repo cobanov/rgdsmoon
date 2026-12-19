@@ -38,7 +38,8 @@ void App::drawLibrary() {
                 running == game && game ? "Running on " + p->name
                 : running               ? "Running · " + title(running)
                                         : p->name,
-                dimensions(profile()) + "   ·   " + std::to_string(profile().kbps) + " kbps" +
+                dimensions(profile()) + "   ·   " + std::to_string(profile().fps) + " FPS   ·   " +
+                    std::to_string(profile().kbps) + " kbps" +
                     (quick >= 0 ? "   ·   This session" : ""));
     v.button(20, 493, 114, 56, "PCs", Back, blue);
     string position = list.size() > 3 ? "  ·  " + std::to_string(offset / 3 + 1) + " / " +
@@ -424,36 +425,42 @@ void App::drawTools() {
         return;
     }
     if (tool == Trackpad) {
-        if (current[Compact]) {
-            string sound = !media::sound ? "Audio unavailable" : current[Muted] ? "Muted" : "Stereo";
-            v.text(v.small, 320, 557,
-                   to_string(fps) + " FPS    /    " + dimensions(video) + "    /    " + sound, muted);
-        }
-        v.button(20, 568, 468, 256, "", DragPad, navy);
+        v.button(touchPad.x, touchPad.y, touchPad.w, touchPad.h, "", DragPad, navy);
         if (current[Absolute]) {
             auto area = pointerArea(video);
             v.box(area.x, area.y, area.w, area.h, blue);
-            v.box(area.x + input.px * (area.w - 8) / 639, area.y + input.py * (area.h - 8) / 479, 8, 8, mint);
         }
-        v.text(v.label, 254, 684,
-               input.dragging      ? "Dragging"
-               : current[Absolute] ? "Direct pointer"
-                                   : "Trackpad",
-               muted);
-        v.text(v.small, 254, 721,
+        constexpr int mid = touchPad.x + touchPad.w / 2;
+        v.text(v.label, mid, 690,
+               input.dragging ? "Dragging" : current[Absolute] ? "Direct pointer" : "Trackpad", ink);
+        v.text(v.small, mid, 720,
                input.dragging ? (dragStarted ? "Lift to release" : "Tap Release to stop") : "Hold to drag",
                muted);
-        v.button(496, 568, 124, 80, "Scroll up", Up);
-        v.button(496, 656, 124, 80, "Scroll down", Down);
-        v.button(496, 744, 124, 80, "Esc", Esc);
-        v.button(20, 836, 193, 88, "Left click", Left, blue);
-        v.button(223, 836, 193, 88, "Right click", Right, blue);
-        v.button(426, 836, 194, 88, input.dragging ? "Release" : "Drag lock", Drag,
+        if (current[Compact]) {
+            string sound = !media::sound ? "Audio unavailable" : current[Muted] ? "Muted" : "Stereo";
+            v.text(v.small, mid, 840,
+                   to_string(fps) + " FPS    /    " + dimensions(video) + "    /    " + sound, muted);
+        }
+        if (current[Absolute]) {
+            auto area = pointerArea(video);
+            v.box(area.x + input.px * (area.w - 8) / 639, area.y + input.py * (area.h - 8) / 479, 8, 8, mint);
+        }
+        for (int i = 0; i < 2; ++i) {
+            int y = 550 + 108 * i;
+            v.button(548, y, 72, 100, "", i ? Down : Up);
+            for (int dx = -11; dx <= 11; ++dx)
+                v.box(582 + dx, y + 33 + (i ? -1 : 1) * (std::abs(dx) - 6), 4, 4, sky);
+            v.text(v.small, 584, y + 65, "Scroll", ink, 66);
+        }
+        v.button(548, 766, 72, 100, "Esc", Esc);
+        v.button(20, 874, 193, 56, "Left click", Left, blue);
+        v.button(223, 874, 193, 56, "Right click", Right, blue);
+        v.button(426, 874, 194, 56, input.dragging ? "Release" : "Drag lock", Drag,
                  input.dragging ? rose : blue);
     } else if (tool == Zoom) {
-        v.button(20, 568, 600, 272, "", DragPad);
+        v.button(zoomPad.x, zoomPad.y, zoomPad.w, zoomPad.h, "", DragPad);
         if (!testing)
-            media::magnify(v.out, {v.px(20), v.px(568), v.px(600), v.px(272)}, input.px, input.py,
+            media::magnify(v.out, {v.px(zoomPad.x), v.px(zoomPad.y), v.px(zoomPad.w), v.px(zoomPad.h)}, input.px, input.py,
                            input.zoom);
         v.button(20, 853, 166, 75, "Zoom " + to_string(input.zoom) + "x", ZoomLevel);
         v.button(195, 853, 209, 75, input.locked ? "Unlock" : "Lock region", ZoomLock,
@@ -472,7 +479,7 @@ void App::drawTools() {
     } else {
         const string rows[] = {
             "Video    " + to_string(media::frameWidth) + " x " + to_string(media::frameHeight) +
-                "   /   30 FPS target",
+                "   /   " + to_string(video.fps) + " FPS target",
             "Decoded    " + to_string(decoded) + " FPS     /     Shown    " + to_string(fps) + " FPS",
             "Requested    " + to_string(video.kbps) + " kbps     /     RTT    " + rtt,
             "Decode + scale    " + to_string(media::decodeUs / 1000.0).substr(0, 5) + " ms",
@@ -482,8 +489,8 @@ void App::drawTools() {
             v.text(v.label, 320, 584 + i * 42, rows[i], i == 1 ? mint : ink);
         int x = 28;
         for (auto &sample : history) {
-            int value = std::clamp(sample, 0, 30);
-            v.box(x, 908 - 2 * value, 16, 2 * value + 1, value >= 28 ? mint : sky);
+            int height = std::clamp(sample, 0, video.fps) * 60 / video.fps;
+            v.box(x, 908 - height, 16, height + 1, height >= 56 ? mint : sky);
             x += 19;
         }
         v.text(v.small, 320, 917, "Displayed FPS   /   last 30 seconds", muted);

@@ -8,7 +8,7 @@ Stream an app or a game from a PC running [Sunshine](https://github.com/LizardBy
   <img src="docs/settings.png" width="30%" alt="Video settings on the lower screen">
 </p>
 
-**v0.6.0 development build.** Physical streaming and display restoration still need verification. The public Store may contain an earlier build.
+**v0.7.0 development build.** The Plus now targets 60 FPS by default. The public Store may contain an earlier build.
 
 ## Install
 
@@ -19,7 +19,7 @@ Select **Moonlight** in the BananaOS Store once the catalog entry is available. 
 1. Open **Computers** and choose **Add PC** or **Discover**. Use Sunshine’s default ports on a trusted LAN. The three-second discovery scan finds local IPv4 advertisements where multicast is available. You can always enter an IPv4 address manually.
 2. Choose **Save** to keep the address, or **Save and connect** to continue. The first pairing shows a code to enter on the PC in Sunshine’s **PIN** tab. Online means the service answered. A saved key is verified during the encrypted connection.
 3. Choose a computer by tapping its row. In the library, tap a title under **All apps**, **Favorites** or **Recent**, then **Play** or **Resume**. Open **More** to refresh, change session video, adjust PC settings or quit an app on the PC. **Play last app** in PC options rechecks the host before starting. Only a displayed frame adds an entry to the eight most recent apps.
-4. The default is **1024 × 768** on Plus and **640 × 480** on RG DS, targeting 30 FPS using H.264. Try reducing bitrate before changing shape. The 640 × 360, 854 × 480 and 1024 × 576 presets leave the desktop alone by default. A quick resolution choice lasts for this session.
+4. H.264 defaults to **1024 × 768 at 60 FPS** on Plus and **640 × 480 at 30 FPS** on RG DS. Choose **Settings → Video → Frame rate** for Auto, 30 FPS or 60 FPS. PC settings can override the global choice. Save and reconnect to apply changes. Auto uses the panel model, so if playback is uneven, try 30 FPS. Try reducing bitrate before changing shape. The 640 × 360, 854 × 480 and 1024 × 576 presets leave the desktop alone by default. A quick resolution choice lasts for this session.
 5. Open **Tools**, choose **Disconnect** and confirm. The remote app stays open. **Quit app on PC** closes it after a separate confirmation. Save work first.
 
 ### Controls
@@ -50,7 +50,7 @@ Launch and Resume send the native panel dimensions and request display matching.
 
 1. In [Sunshine display configuration](https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2configuration.html#dd_configuration_option), select the intended monitor. Use `verify_only` for an already active monitor. An inactive virtual screen needs activation. Choose `ensure_active` to keep other displays enabled or `ensure_only_display` to temporarily turn them off.
 2. Set `dd_resolution_option = auto` and `dd_config_revert_on_disconnect = enabled`. Confirm **Match PC display** is Automatic with the Native preset, or On.
-3. Check that Windows offers the requested resolution **and** refresh rate on that monitor. Automatic refresh asks for 30 Hz with a 30 FPS stream. A virtual monitor may need 1024 × 768 added to its [driver mode list](https://github.com/VirtualDrivers/Virtual-Display-Driver). For a physical screen, use a supported mode.
+3. Check that Windows offers the requested resolution **and** refresh rate on that monitor. Automatic refresh asks for 60 Hz at 60 FPS and 30 Hz at 30 FPS. A virtual monitor may need 1024 × 768 added to its [driver mode list](https://github.com/VirtualDrivers/Virtual-Display-Driver). For a physical screen, use a supported mode.
 4. To stream 30 FPS with a 60 Hz desktop, set both resolution and refresh rate to Auto and add a [mixed mode remapping](https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2configuration.html#dd_mode_remapping) for 1024 × 768 at 30 FPS to 1024 × 768 at 60 Hz. Keep other existing rules. Alternatively, disable refresh adjustment if the current rate is supported at the requested resolution.
 5. After saving, restart Sunshine when the host session can safely end. Reconnect and check **Desktop resolution** in the log. Disconnect the last client and confirm the previous monitor, resolution and refresh rate return. Host settings also affect other Moonlight clients.
 
@@ -89,7 +89,7 @@ The Store test uses temporary directories for both models. Supply a previous ZIP
 
 For live measurements, launch the GUI with `RGDSMOON_METRICS=1 ./launch.sh`. Each stopped stream prints one numeric summary. Decode includes scaling. Presentation covers the frame blit through the SDL surface update. It excludes time spent waiting for input or rendering the panel UI. Percentiles use 0.1 ms bins capped at 500 ms. The time window starts at the first presentation and ends after teardown. RSS is sampled at configuration and after teardown. Queue resets do not measure audible gaps. No host names, credentials or typed text appear in the metrics line.
 
-For live tests use a disposable working directory. The executable stores its identity relative to that directory. Use `moon --pair HOST` to pair and `moon --probe HOST` to read app IDs. Use `moon --stream-test HOST APP_ID` to start or resume that app, decode for eight seconds and disconnect. The host app remains open.
+For live tests use a disposable working directory. The executable stores its identity relative to that directory. Use `moon --pair HOST` to pair and `moon --probe HOST` to read app IDs. Use `moon --stream-test HOST APP_ID [30|60]` to start or resume that app with the Plus profile (60 FPS by default), measure decoding for eight seconds and disconnect. This headless test excludes presentation. The host app remains open.
 
 ## Sources and licenses
 

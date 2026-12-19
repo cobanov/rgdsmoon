@@ -85,9 +85,18 @@ int main() {
     c.axis(1, 0, s);
     c.axis(1, 20000, s);
     CHECK(yAxis == 20000);
-    c.motion(-2, 10, 468, 256, true, 4, true);
+    for (auto video : streamProfiles(1024, 768)) {
+        auto area = pointerArea(video);
+        CHECK(area.x >= touchPad.x && area.x + area.w <= touchPad.x + touchPad.w &&
+              area.y >= touchPad.y && area.y + area.h <= touchPad.y + touchPad.h);
+        c.motion(area.x, area.y, area, true, 4, true);
+        CHECK(!posX && !posY);
+        c.motion(area.x + area.w - 1, area.y + area.h - 1, area, true, 4, true);
+        CHECK(posX == 639 && posY == 479);
+    }
+    c.motion(-2, 10, touchPad, true, 4, true);
     CHECK(!posX && !posY);
-    c.motion(600, 900, 468, 256, true, 4, true);
+    c.motion(600, 900, touchPad, true, 4, true);
     CHECK(posX == 639 && posY == 479);
     CHECK(covers::decode("broken").pixels.empty() && covers::decode(string(4194305, 'x')).pixels.empty());
     png_image im{};

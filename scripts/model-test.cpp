@@ -21,6 +21,18 @@ int main() {
             fs::remove_all(path);
         }
     } clean{base};
+    Preferences old;
+    CHECK(old.parse("RGDSM 1 2 1 0 0 1\n"
+                    "0 0 0 9 0 0 4 1 0 0 0 0 0 0 0 0 1 1 0\n"
+                    "1 192.0.2.1 \"Desktop\" \"\" 0 1\n"
+                    "-1 3 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1\n"
+                    "1 1 42 \"Game\"\nEND\n"));
+    CHECK(old.global[FrameRate] == 0 && old.find(1)->overrides[FrameRate] == -1);
+    CHECK(old.effective(1)[Bitrate] == 3 && old.effective(1)[Volume] == 9 && old.find(1)->apps.at(1).star);
+    old.global[FrameRate] = 2;
+    old.find(1)->overrides[FrameRate] = 1;
+    Preferences upgraded;
+    CHECK(upgraded.parse(old.encode()) && upgraded.global[FrameRate] == 2 && upgraded.effective(1)[FrameRate] == 1);
     Preferences db;
     CHECK(db.load() && db.pcs.empty() && !db.selected());
     fs::remove(db.file);

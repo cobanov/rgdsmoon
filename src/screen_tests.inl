@@ -176,6 +176,14 @@ static int screenTest(const char *font) {
             press(SDL_CONTROLLER_BUTTON_B);
             if (a.values()[Bitrate] != 1)
                 return screenFailure(__LINE__);
+            a.action(App::Setting + FrameRate);
+            if (a.page != App::Picker || !snap("frame-rate"))
+                return screenFailure(__LINE__);
+            a.action(App::Choice + 2);
+            if (a.values()[FrameRate] != 2)
+                return screenFailure(__LINE__);
+            a.action(App::Setting + FrameRate);
+            a.action(App::Choice);
             if (!snap("settings"))
                 return screenFailure(__LINE__);
             a.action(App::Back);
@@ -384,6 +392,10 @@ static int screenTest(const char *font) {
                     return screenFailure(__LINE__);
             }
             a.tool = App::Trackpad;
+            a.current[Absolute] = 0;
+            if (!snap("expanded-pad", false) || v.hit(535, 860) != App::DragPad ||
+                v.hit(584, 590) != App::Up || v.hit(584, 710) != App::Down || v.hit(584, 810) != App::Esc)
+                return screenFailure(__LINE__);
             a.current[Absolute] = 1;
             if (!snap("direct"))
                 return screenFailure(__LINE__);

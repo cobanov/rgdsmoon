@@ -52,17 +52,30 @@ static int cli(char **argv) {
         !host.check(host.server.currentGame))
         return 2;
     SDL_Init(SDL_INIT_AUDIO | SDL_INIT_TIMER);
-    if (!host.launch(index, streamProfiles(1024, 768)[0])) {
+    auto settings = defaults();
+    if (argv[4])
+        settings[FrameRate] = std::string(argv[4]) == "60" ? 2 : 1;
+    auto profile = videoProfile(settings, 1024, 768);
+    if (!host.launch(index, profile)) {
         printf("%s: stage %d\n", host.error.c_str(), int(media::stage));
         return 1;
     }
-    for (int i = 0; i < 80 && !media::ended; i++)
+    // Exclude connection startup and teardown from the measured decode rate.
+    for (int i = 0; i < 50 && !media::ended && !media::frames; ++i)
         SDL_Delay(100);
+    const auto started = SDL_GetTicks64();
+    const int initial = media::frames.load();
+    while (initial && !media::ended && SDL_GetTicks64() - started < 8000)
+        SDL_Delay(10);
+    const auto elapsed = SDL_GetTicks64() - started;
+    const int decoded = media::frames.load() - initial;
+    printf("Target: %d FPS. Decoded: %.2f FPS over %.2f seconds.\n", profile.fps,
+           elapsed ? 1000.0 * decoded / elapsed : 0.0, elapsed / 1000.0);
     media::stop();
     printf("Frames: %d. Audio samples: %d. Termination: %d\n", int(media::frames), int(media::samples),
            int(media::ended));
     SDL_Quit();
-    return media::frames > 0 && !media::ended ? 0 : 1;
+    return decoded > 0 && !media::ended ? 0 : 1;
 }
 
 #include "screen_tests.inl"
@@ -186,7 +199,8 @@ int main(int argc, char **argv) {
         if ((mode == "--pad" && argc == 2) ||
             ((mode == "--test" || mode == "--test-native" || mode == "--probe" || mode == "--pair") &&
              argc == 3) ||
-            (mode == "--stream-test" && argc == 4))
+            (mode == "--stream-test" && (argc == 4 || (argc == 5 && (std::string(argv[4]) == "30" ||
+                                                                      std::string(argv[4]) == "60")))))
             return cli(argv);
         if (mode != "--screens" || argc != 3)
             return 2;

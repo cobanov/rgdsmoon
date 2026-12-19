@@ -116,7 +116,7 @@ struct Host {
         LiInitializeStreamConfiguration(&config);
         config.width = profile.w;
         config.height = profile.h;
-        config.fps = 30;
+        config.fps = profile.fps;
         config.bitrate = profile.kbps;
         config.packetSize = 1024;
         config.streamingRemotely = STREAM_CFG_AUTO;
