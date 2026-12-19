@@ -4,7 +4,7 @@
 
 **First outcome** — Open Moonlight, select a saved computer and launch or resume an app. A returning player should never have to retype a known address or rebuild a video profile after disconnecting.
 
-**Release held for device testing.** The four feature milestones are combined in one local candidate. Checked items have implementation or offline evidence. Open items include partly implemented work that still needs measurements or a real host. No GitHub release, Store publication, system changes or installation occurred.
+**Release held for device testing.** The four feature milestones are combined in one local candidate. Checked items have implementation or offline evidence. Open items include partly implemented work that still needs measurements or a real host. The RG DS Plus has the candidate installed. GitHub and Store publication remain on hold.
 
 ## Implementation and verification
 
@@ -24,7 +24,7 @@
 - Each authenticated operation owns one future. An attempt number, selected PC, originating page and cancellation flag guard the result. A fresh process isolates later authenticated connections. A pending operation blocks a second authenticated job. The UI discards a cancelled result before it can change the selected PC.
 - The discovery implementation uses a three-second, user-initiated IPv4 mDNS query and SRV/A matching on Sunshine’s default port. It requires no system discovery daemon. A discovered address is only a suggestion. The public key must authenticate a move. If verification fails the original record stays intact.
 - Fixed one-to-one button swaps avoid duplicate remote mappings. Relative zoom uses an estimated pointer. Zoom pauses after two consecutive seconds with at least three presentation skips each. Automatic bitrate means preset values. This build exposes H.264 at 30 FPS only.
-- The Plus reconnected on 19 December. Isolated checks passed on BananaOS 0.8.0. No installed profiles were used. The regular RG DS and an idle Sunshine test PC remain outstanding. Back up the installed client privately before upgrading.
+- The Plus reconnected on 19 December. Isolated checks passed on BananaOS 0.8.0. No installed profiles were used. The regular RG DS and an idle Sunshine test PC remain outstanding. The private backup was verified before upgrading the Plus.
 - The proposed [Store description](docs/store-v0.5.patch) applies to the separate catalog checkout. The staged media and description passed Store simulation. Apply them only alongside the matching release.
 
 ### RG DS Plus verification on 19 December 2026
@@ -46,6 +46,12 @@ The decoder rows show the median of three 60-frame runs per preset using the sam
 - Wrapped request, model, input and dummy-device Opus tests passed on the Plus. An isolated failed key write left no partial identity. A separate temporary exFAT directory passed migration, preferences, favorites, an interrupted-save fixture, forget and future-schema protection across three process launches.
 - BananaOS libcurl reported missing version metadata. The offline suite completed. Live HTTPS and Sunshine are still required. The scaler reported a software conversion path.
 - The isolated test files were removed. The installed v0.1.1 data directory remained outside the test directories.
+
+### RG DS Plus installation on 19 December 2026
+
+Updated only the Plus from v0.1.1 to v0.5.0 on BananaOS 0.8.0. Verified the previous package, decrypted the private backup in memory and compared every file before deployment. Replaced only the executable, README and VERSION. Verified the installed files against the candidate ZIP and confirmed the complete data directory was unchanged.
+
+The installed executable passed native and widescreen H.264 checks, 56 offscreen renders and controller detection. The Apps launcher, icon and version were verified again after cleanup. The first normal GUI launch will import the previous address and saved server key. Confirm the Computers screen, live Sunshine connection and desktop restoration next. No other handheld was updated.
 
 ## Roadmap
 
@@ -104,7 +110,7 @@ Reuse the existing night artwork, type and focus colors. Label status in words a
 - [ ] Record the source revision, device model, BananaOS version and vendor revisions. Rebuild with [prepare.sh](prepare.sh). Verify [client.patch](client.patch) reached the compiled sources. A stale build tree previously produced different pairing behavior.
 - [ ] Run the current screen, request, decoder, controller, failed-write and Store tests. Capture address, library, PIN and controls views with synthetic data only. Record cold start time, memory and package size.
 - [ ] On a test PC, capture the original desktop resolution and refresh rate. Test Launch and Resume at the native profile. Disconnect the last client and record the actual restored mode. Record any host limitation separately from client failures.
-- [ ] Retain the installed version and a private backup of its data for rollback. Use disposable profiles for automation. Do not copy pairing material into fixtures or artifacts.
+- [x] Retain the installed version and a private backup of its data for rollback. Use disposable profiles for automation. Do not copy pairing material into fixtures or artifacts.
 
 **Pass when** the baseline is reproducible, hardware gaps are recorded and rollback is possible without touching another app.
 
@@ -385,7 +391,7 @@ Set `STORE_CLI` to the BananaOS-patched Store script and `CATALOG_JSON` to a cat
 - [x] Update the version, README, controller guide, host display notes and screenshots to match the tested interface. Remove the old Store guidance to start at 360p once the matching package is ready.
 - [x] Verify the ARM64 archive, expected executable paths and permissions, Store icon, launcher and dependency notices. Generate a matching source bundle with the pinned vendor sources, patches and required library sources. Verify release checksums.
 - [x] Use a disposable prior-version installation for upgrade testing. Confirm settings persist after normal exit, restart and Store update. Confirm removal retains the documented data directory. Inspect the archive file list for accidental client data.
-- [ ] Keep a compatible previous package and a private copy of pre-migration metadata. Test rollback in isolation. Do not downgrade the schema in place or overwrite a newer trust store with stale keys. Preserve both copies on incompatibility.
+- [x] Keep a compatible previous package and a private copy of pre-migration metadata. Test rollback in isolation. Do not downgrade the schema in place or overwrite a newer trust store with stale keys. Preserve both copies on incompatibility.
 - [x] Record what was tested on physical hardware versus simulated devices. Treat repository publication, Store submission and personal-device installation as separate operations. Check the current [Store submission](https://github.com/Bananalinux/BananaLinux/pull/581) before any requested publication.
 - [x] Update this plan with checked tasks, evidence, open issues and the next handoff. Separate benchmark results by device and retain the last known-good build reference.
 
