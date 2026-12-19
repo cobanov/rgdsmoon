@@ -24,8 +24,28 @@
 - Each authenticated operation owns one future. An attempt number, selected PC, originating page and cancellation flag guard the result. A fresh process isolates later authenticated connections. A pending operation blocks a second authenticated job. The UI discards a cancelled result before it can change the selected PC.
 - The discovery implementation uses a three-second, user-initiated IPv4 mDNS query and SRV/A matching on Sunshine’s default port. It requires no system discovery daemon. A discovered address is only a suggestion. The public key must authenticate a move. If verification fails the original record stays intact.
 - Fixed one-to-one button swaps avoid duplicate remote mappings. Relative zoom uses an estimated pointer. Zoom pauses after two consecutive seconds with at least three presentation skips each. Automatic bitrate means preset values. This build exposes H.264 at 30 FPS only.
-- The Plus stopped responding to SSH before candidate testing. The standard model and an idle authenticated Sunshine test host were unavailable. Preserve v0.1.1 and back up the device privately before the first physical upgrade. Keep all device-specific tests open until observed.
+- The Plus reconnected on 19 December. Isolated checks passed on BananaOS 0.8.0. No installed profiles were used. The regular RG DS and an idle Sunshine test PC remain outstanding. Back up the installed client privately before upgrading.
 - The proposed [Store description](docs/store-v0.5.patch) applies to the separate catalog checkout. The staged media and description passed Store simulation. Apply them only alongside the matching release.
+
+### RG DS Plus verification on 19 December 2026
+
+The packaged v0.5.0 executable from `7b6efe0` passed a SHA-256 check before execution. The installed v0.1.1 binary matched the previous release ZIP. BananaOS reported two 1024 × 768 panels. These measurements use disposable working directories on the same physical Plus.
+
+| Check | v0.1.1 | v0.5.0 |
+|---|---:|---:|
+| ZIP size in bytes | 3,814,401 | 3,919,262 |
+| First synthetic BMP appeared | 28.6 ms | 35.4 ms |
+| Peak process RSS during the fixture suite | 22,316 KiB | 23,272 KiB |
+| Synthetic stacked views | 8 | 56 |
+| Native 1024 × 768 H.264 decode and scale | 4.5 ms/frame | 4.6 ms/frame |
+| 640 × 360 H.264 scaled to 1024 × 576 | 10.6 ms/frame | 10.7 ms/frame |
+
+The decoder rows show the median of three 60-frame runs per preset using the same repeated sample. The first BMP time is one process-start observation with 1 ms polling. RSS covers different workloads because the candidate renders more views. Neither fixture measures the Apps menu cold launch, physical display timing, input latency or a network stream.
+
+- The candidate rendered all 56 views with the BananaOS font. SDL recognized the handheld gamepad and reported a mapping. The screen tests used offscreen surfaces. Physical button labels, touch precision, live sound and suspend remain open.
+- Wrapped request, model, input and dummy-device Opus tests passed on the Plus. An isolated failed key write left no partial identity. A separate temporary exFAT directory passed migration, preferences, favorites, an interrupted-save fixture, forget and future-schema protection across three process launches.
+- BananaOS libcurl reported missing version metadata. The offline suite completed. Live HTTPS and Sunshine are still required. The scaler reported a software conversion path.
+- The isolated test files were removed. The installed v0.1.1 data directory remained outside the test directories.
 
 ## Roadmap
 
