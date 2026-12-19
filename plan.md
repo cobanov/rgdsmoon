@@ -1,12 +1,22 @@
 # RGDSMoon development plan
 
-**19 December 2026 · Local v0.5.0 candidate** for BananaOS on RG DS and RG DS Plus. The baseline was v0.1.1 at `921bfe9`.
+**19 December 2026 · Local v0.6.0 interface update** for BananaOS on RG DS and RG DS Plus. The baseline was v0.1.1 at `921bfe9`.
 
 **First outcome** — Open Moonlight, select a saved computer and launch or resume an app. A returning player should never have to retype a known address or rebuild a video profile after disconnecting.
 
 **Release held for device testing.** The four feature milestones are combined in one local candidate. Checked items have implementation or offline evidence. Open items include partly implemented work that still needs measurements or a real host. The RG DS Plus has the candidate installed. GitHub and Store publication remain on hold.
 
-## Implementation and verification
+## v0.6.0 interface update
+
+- **Computers** uses one connection row per PC. The three-dot button opens PC options. Clear history, clear covers and Forget are under Manage data.
+- **Library** separates touch selection from Play. A running app has one primary Resume action. Refresh, session resolution, PC settings and confirmed remote Quit are under More. L and R turn pages.
+- **Settings** has five labeled tabs. Global switches change the draft. Per-PC choices can inherit the global value. Sliders support drag and precise D-pad adjustment. Done accepts a slider change and Save commits the draft. Cancel preserves the earlier value.
+- **Streaming** keeps Trackpad, Keyboard and Tools visible. Tools contains live volume, pointer speed, mute, Settings, Zoom, Statistics and Disconnect. The top screen remains available for video.
+- The renderer measures text, wraps long titles and keeps focus rings outside touch targets. The retained storage schema and the pairing protocol are unchanged.
+- [Screen tests](src/screen_tests.inl) check text bounds, intersections, duplicate actions, D-pad reachability, slider gestures, cancel, inheritance and session menus. The Plus ran 78 offscreen renders with its installed Inter font using temporary files. The native and widescreen samples, input, model, request and dummy audio tests passed. Both simulated Store profiles passed the v0.5.0 upgrade and rollback.
+- Still verify the visible panels, touch feel and controller behavior during a real Sunshine session. The existing BananaOS libcurl version metadata warning appeared during offline testing.
+
+## v0.5.0 implementation and verification
 
 | Area | Evidence from Debian 13 ARM64 | Still to verify |
 |---|---|---|

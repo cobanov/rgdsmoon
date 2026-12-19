@@ -42,10 +42,11 @@ void App::setTool(Tool t) {
         slowZoom = 0;
     }
     repeatAction = 0;
-    input.release();
+    if (!testing)
+        input.release();
     tool = t;
     keys = 0;
-    focus = t == Disconnect ? BackToPad : ToolTab + t;
+    focus = t == Disconnect ? BackToPad : ToolTab + std::min(t, Quick);
     notice.clear();
     dirty = true;
     v.hits.clear();
@@ -67,16 +68,13 @@ void App::gameAction(int k) {
         return;
     }
     if (k == Local) {
-        input.release();
+        if (!testing)
+            input.release();
         settings(true);
         return;
     }
-    if (k >= Minus && k < Minus + OptionsCount) {
-        adjust(k - Minus, -1);
-        return;
-    }
-    if (k >= Plus && k < Plus + OptionsCount) {
-        adjust(k - Plus, 1);
+    if (k >= Setting && k < Setting + OptionsCount && tool == Quick) {
+        chooseSetting(k - Setting);
         return;
     }
     if (k == PageKeys) {
@@ -122,8 +120,25 @@ void App::action(int k) {
     if (k <= 0 || result >= 0)
         return;
     dirty = true;
-    if (k >= Plus + 3000 && k < Plus + 3000 + OptionsCount)
-        k -= 3000;
+    if (page == Picker) {
+        if (k == Back) {
+            finishPicker(false);
+            return;
+        }
+        if (k == Inherit && pickerFrom == Options && local) {
+            picked = -1;
+            finishPicker(true);
+            return;
+        }
+        if (k >= Choice && k <= Choice + specs[picking].max) {
+            picked = k - Choice;
+            finishPicker(true);
+            return;
+        }
+        if (k == Done || k == Slider)
+            finishPicker(true);
+        return;
+    }
     if (page == Playing) {
         gameAction(k);
         return;
@@ -145,8 +160,14 @@ void App::action(int k) {
     }
     notice.clear();
     if (page == Confirm) {
+        if (dialog == ResetYes && k == ResetYes) {
+            values() = defaults(local);
+            go(Options, Apply);
+            notice = "Defaults selected. Save to keep them.";
+            return;
+        }
         if (k == Back) {
-            go(origin);
+            go(origin, dialogFocus);
             return;
         }
         if (k == Apply && origin == Options) {
@@ -161,10 +182,12 @@ void App::action(int k) {
         if (k != dialog)
             return;
         if (k == Discard) {
-            if (origin == Editor)
+            if (origin == Editor && editing && !sessionUsed)
+                go(Details, Edit);
+            else if (origin == Editor)
                 home();
             else
-                go(afterSettings);
+                returnFromSettings();
             return;
         }
         if (k == VerifyPC) {
@@ -198,8 +221,9 @@ void App::action(int k) {
             for (auto &entry : p->apps)
                 entry.second.played = 0;
             p->prune();
-            go(Details);
-            commit(std::move(next));
+            go(Maintenance, ClearHistory);
+            if (commit(std::move(next)))
+                notice = "Recent apps cleared";
             return;
         }
         if (k == ForgetYes) {
@@ -223,6 +247,15 @@ void App::action(int k) {
         }
     }
     if (k == Back) {
+        if (page == LibraryMenu) {
+            go(Library);
+            alignLibrary();
+            return;
+        }
+        if (page == Maintenance) {
+            go(Details, ManageData);
+            return;
+        }
         if (page == Computers) {
             result = 0;
             return;
@@ -245,7 +278,11 @@ void App::action(int k) {
                     firstChange += "  + " + std::to_string(n - 1) + " more";
                 ask(Discard, "Unsaved settings", firstChange);
             } else
-                go(afterSettings);
+                returnFromSettings();
+            return;
+        }
+        if (page == Editor && editing && !sessionUsed) {
+            go(Details, Edit);
             return;
         }
         if (page == Discover)
@@ -277,28 +314,40 @@ void App::action(int k) {
         connect(lastGame());
         return;
     }
+    if (page == LibraryMenu) {
+        if (k == SessionVideo) {
+            pickerFrom = page;
+            picking = Resolution;
+            picked = quick < 0 ? db.effective(selected)[Resolution] : quick;
+            go(Picker, Choice + picked);
+            return;
+        }
+        if (k == Quit && host.server.currentGame) {
+            ask(QuitYes, "Quit on PC?", title(host.server.currentGame));
+            return;
+        }
+        if (k == Local || k == Refresh || k == ShowApps) {
+            go(Library);
+            alignLibrary();
+            action(k);
+        }
+        return;
+    }
     if (k == Local || k == Global) {
         settings(k == Local);
         return;
     }
     if (page == Options) {
-        if (k >= Category && k < Category + 4) {
+        if (k >= Category && k < Category + 5) {
             category = k - Category;
-            settingPage = 0;
             focus = k;
         }
-        if (k == Next) {
-            settingPage = (settingPage + 1) % 3;
-            focus = Next;
-        }
-        if (k >= Minus && k < Minus + OptionsCount)
-            adjust(k - Minus, -1);
-        if (k >= Plus && k < Plus + OptionsCount)
-            adjust(k - Plus, 1);
-        if (k == Reset) {
-            values() = defaults(local);
-            notice = "Defaults selected. Apply to save.";
-        }
+        if (k >= Setting && k < Setting + OptionsCount)
+            chooseSetting(k - Setting);
+        if (k == Reset)
+            ask(ResetYes, local ? "Use global settings?" : "Reset all settings?",
+                local ? "Remove this PC’s overrides. Save to confirm."
+                      : "PCs and favorites will stay. Save to confirm.");
         if (k == Apply)
             applySettings();
         return;
@@ -337,24 +386,25 @@ void App::action(int k) {
                 edit(0, entry.first, entry.second);
             return;
         }
-        int j = k >= MenuActions + 2100 ? k - MenuActions - 2100
-                : k >= Connect + 2000   ? k - Connect - 2000
-                                        : k - Row;
+        bool manage = k >= Manage && k < Manage + 4;
+        int j = k - (manage ? Manage : Row);
         if (page == Computers && j >= 0 && j < 4 && first + j < int(db.pcs.size())) {
-            int id = db.pcs[first + j].id;
-            bool repeat = selected == id;
-            selected = id;
-            focus = Row + j;
-            if (k >= MenuActions + 2100)
+            selected = db.pcs[first + j].id;
+            if (manage)
                 go(Details, Connect);
-            else if (k >= Connect + 2000 || repeat)
+            else
                 connect();
+            return;
         }
         if (k == Connect && pc())
             connect();
         return;
     }
-    if (page == Details && pc()) {
+    if ((page == Details || page == Maintenance) && pc()) {
+        if (k == ManageData) {
+            go(Maintenance, Back);
+            return;
+        }
         if (k == Connect)
             connect();
         if (k == Edit)
@@ -442,6 +492,8 @@ void App::action(int k) {
             if (savePC()) {
                 if (k == SaveConnect)
                     connect();
+                else if (editing && !sessionUsed)
+                    go(Details, Edit);
                 else
                     home();
             }
@@ -449,6 +501,10 @@ void App::action(int k) {
         return;
     }
     if (page == Library) {
+        if (k == MenuActions) {
+            go(LibraryMenu, Refresh);
+            return;
+        }
         if (k == Quality) {
             quick = ((quick < 0 ? db.effective(selected)[Resolution] : quick) + 1) % 4;
             return;
@@ -467,6 +523,10 @@ void App::action(int k) {
             return;
         }
         if (k == Play) {
+            if (host.server.currentGame && game != host.server.currentGame) {
+                go(LibraryMenu, ShowApps);
+                return;
+            }
             play();
             return;
         }
@@ -492,7 +552,7 @@ void App::action(int k) {
         if (k >= PickApp && k < PickApp + 3 && offset + k - PickApp < int(rows.size())) {
             int id = rows[offset + k - PickApp].id;
             if (game == id)
-                play();
+                action(Play);
             else {
                 selectGame(id);
                 focus = k;
@@ -504,11 +564,21 @@ void App::action(int k) {
 void App::navigate(int dx, int dy) {
     if (v.hits.empty())
         return;
-    if (page == Options && dx &&
-        ((focus >= Minus && focus < Minus + OptionsCount) || (focus >= Plus && focus < Plus + OptionsCount) ||
-         focus >= Plus + 3000)) {
-        int field = focus >= Plus + 3000 ? focus - Plus - 3000 : focus >= Plus ? focus - Plus : focus - Minus;
-        adjust(field, dx);
+    if (page == Picker && focus == Slider && dx) {
+        if (picked < 0)
+            picked = draft.global[picking];
+        picked = std::clamp(picked + dx, 0, specs[picking].max);
+        dirty = true;
+        return;
+    }
+    if (page == Options && dx && focus >= Setting && focus < Setting + OptionsCount) {
+        int key = focus - Setting;
+        int value = values()[key];
+        if (value < 0 && dx > 0)
+            value = draft.global[key];
+        else
+            value += dx;
+        setValue(key, std::clamp(value, local ? -1 : 0, specs[key].max));
         dirty = true;
         return;
     }
@@ -522,7 +592,22 @@ void App::navigate(int dx, int dy) {
         int advance = x * dx + y * dy, side = std::abs(x * dy - y * dx);
         if (advance <= 0)
             continue;
-        int score = advance + 3 * side;
+        // A full-width row below a narrow tab is a closer destination than
+        // a distant button whose center happens to line up with that tab.
+        int halfSpan = dx ? (from.h + to.h) / 2 : (from.w + to.w) / 2;
+        int gap = std::max(0, side - halfSpan);
+        int score = advance * 8 + gap * 20 + side;
+        // Prefer another control on the same line to a diagonal jump.
+        if (dx && side >= halfSpan)
+            score += 10000;
+        if (dy && to.y < from.y + from.h && from.y < to.y + to.h)
+            continue;
+        if (page == Options && dy < 0 && focus >= Setting && focus < Setting + OptionsCount &&
+            to.action >= Category && to.action < Category + 5 && to.action != Category + category)
+            continue;
+        if (page == Library && dy < 0 && focus >= PickApp && focus < PickApp + 3 && to.action >= Section &&
+            to.action < Section + 3 && to.action != Section + filter)
+            continue;
         if (score < best) {
             best = score;
             action = to.action;
@@ -530,8 +615,11 @@ void App::navigate(int dx, int dy) {
     }
     focus = action;
     dirty = true;
-    if (page == Computers && focus >= Row && focus < Row + 4 && first + focus - Row < int(db.pcs.size()))
-        selected = db.pcs[first + focus - Row].id;
+    if (page == Computers) {
+        int j = focus >= Manage ? focus - Manage : focus - Row;
+        if (j >= 0 && j < 4 && first + j < int(db.pcs.size()))
+            selected = db.pcs[first + j].id;
+    }
     if (page == Library && focus >= PickApp && focus < PickApp + 3) {
         auto rows = listing();
         int idx = offset + focus - PickApp;
@@ -584,6 +672,13 @@ void App::controller(const SDL_Event &e) {
         action(Back);
         return;
     }
+    if ((page == Library || page == Computers || page == Discover) &&
+        (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) {
+        int target = b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ? Previous : Next;
+        if (std::any_of(v.hits.begin(), v.hits.end(), [target](const auto &h) { return h.action == target; }))
+            action(target);
+        return;
+    }
     if (b == SDL_CONTROLLER_BUTTON_Y && page == Library) {
         action(Quality);
         return;
@@ -612,6 +707,10 @@ void App::controller(const SDL_Event &e) {
         action(Save);
         return;
     }
+    if (b == SDL_CONTROLLER_BUTTON_START && page == Options) {
+        action(Apply);
+        return;
+    }
     if (b == SDL_CONTROLLER_BUTTON_B || b == SDL_CONTROLLER_BUTTON_START) {
         int k = focus;
         action(k);
@@ -627,10 +726,35 @@ void App::controller(const SDL_Event &e) {
 }
 void App::touch(int type, int x, int y, SDL_FingerID id) {
     auto &c = input;
+    if (page == Picker && rangeField(picking)) {
+        if (type == SDL_FINGERDOWN && v.hit(x, y) == Slider && sliderFinger == -1)
+            sliderFinger = id;
+        if (sliderFinger != -1) {
+            if (sliderFinger != id)
+                return;
+            if (type == SDL_FINGERUP) {
+                sliderFinger = -1;
+                return;
+            }
+            picked = (std::clamp(x - 60, 0, 520) * specs[picking].max + 260) / 520;
+            focus = Slider;
+            dirty = true;
+            return;
+        }
+    }
     if (type == SDL_FINGERDOWN) {
         int k = v.hit(x, y);
         if (k < 0 || c.finger != -1)
             return;
+        if (page == Library && k >= PickApp && k < PickApp + 3) {
+            auto rows = listing();
+            int i = offset + k - PickApp;
+            if (i < int(rows.size())) {
+                focus = k;
+                selectGame(rows[i].id);
+            }
+            return;
+        }
         if (page == Playing && k == DragPad) {
             c.finger = id;
             c.mx = x;

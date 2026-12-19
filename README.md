@@ -5,10 +5,10 @@ Stream an app or a game from a PC running [Sunshine](https://github.com/LizardBy
 <p align="center">
   <img src="docs/computers.png" width="30%" alt="Saved computers">
   <img src="docs/library.png" width="30%" alt="Choosing an app and resolution">
-  <img src="docs/controls.png" width="30%" alt="Trackpad and mouse controls on the lower screen">
+  <img src="docs/settings.png" width="30%" alt="Video settings on the lower screen">
 </p>
 
-**v0.5.0 development build.** Physical streaming and display restoration still need verification. The public Store may contain an earlier build.
+**v0.6.0 development build.** Physical streaming and display restoration still need verification. The public Store may contain an earlier build.
 
 ## Install
 
@@ -18,29 +18,29 @@ Select **Moonlight** in the BananaOS Store once the catalog entry is available. 
 
 1. Open **Computers** and choose **Add PC** or **Discover**. Use Sunshine’s default ports on a trusted LAN. The three-second discovery scan finds local IPv4 advertisements where multicast is available. You can always enter an IPv4 address manually.
 2. Choose **Save** to keep the address, or **Save and connect** to continue. The first pairing shows a code to enter on the PC in Sunshine’s **PIN** tab. Online means the service answered. A saved key is verified during the encrypted connection.
-3. Pick an app from **All**, **Favorites** or **Recent**. Select it again or press **Play**. A running session has its own Resume and Quit actions. **Play last** rechecks the host before starting an app. Only a displayed frame adds an entry to the eight most recent apps.
+3. Choose a computer by tapping its row. In the library, tap a title under **All apps**, **Favorites** or **Recent**, then **Play** or **Resume**. Open **More** to refresh, change session video, adjust PC settings or quit an app on the PC. **Play last app** in PC options rechecks the host before starting. Only a displayed frame adds an entry to the eight most recent apps.
 4. The default is **1024 × 768** on Plus and **640 × 480** on RG DS, targeting 30 FPS using H.264. Try reducing bitrate before changing shape. The 640 × 360, 854 × 480 and 1024 × 576 presets leave the desktop alone by default. A quick resolution choice lasts for this session.
-5. Choose **Exit** on the lower panel to confirm Disconnect. The remote app stays open. **Quit app on PC** closes it after a separate confirmation. Save work first.
+5. Open **Tools**, choose **Disconnect** and confirm. The remote app stays open. **Quit app on PC** closes it after a separate confirmation. Save work first.
 
 ### Controls
 
 | Screen | Controller or touch action |
 |---|---|
 | Menus | Use the D-pad to move, B to select and A to return. These are SDL button names. Physical labels still need a device check. |
-| Computers | X adds a PC, Y opens Settings and Start connects. Edit opens rename, address, preferred PC, per-PC settings, history, artwork, Wake and Forget. |
-| Library | X toggles a favorite, Y cycles the session resolution and Start plays the selected app. A missing favorite can be removed. |
-| Settings | Left and Right adjust a field. Apply saves. Back lets you keep editing, discard or save. Reset restores defaults or inheritance for this PC. |
-| Gameplay | The controller goes to the PC. Hold Start and Select together for half a second for Quick settings. L + R and touch-only are alternatives. The lower tabs and Guide button remain available. |
-| Pad | Drag to move, tap to click, hold still to start a drag or tap Drag lock. Release ends a locked drag. Direct pointer mode shows the mapped area. |
-| Keys | Tap Shift, Ctrl or Alt once for the next key and twice to latch. Release clears modifiers. Cycle the symbol and function pages for Turkish characters, arrows and function keys. Shortcuts use physical key events. Unicode input depends on host support. |
+| Computers | Tap a PC to connect. The three dots open PC options, including **Manage data** for history, covers and Forget. X adds a PC, Y opens Settings and Start connects. L and R turn pages. |
+| Library | X toggles a favorite, Y cycles the session resolution and Start plays the selected app. L and R turn pages. A missing favorite can be removed. |
+| Settings | Tap a switch or open a row to choose a value. Drag a slider or use Left and Right, then select Done. Save or Start applies the draft. Back lets you keep editing, discard or save. Reset all asks before restoring defaults or inheritance. |
+| Gameplay | The controller goes to the PC. Hold Start and Select together for half a second to open Tools. L + R and touch-only are alternatives. The lower tabs and Guide button remain available. |
+| Trackpad | Drag to move, tap to click, hold still to start a drag or tap Drag lock. Release ends a locked drag. Direct pointer mode shows the mapped area. |
+| Keyboard | Tap Shift, Ctrl or Alt once for the next key and twice to latch. Release clears modifiers. Cycle the symbol and function pages for Turkish characters, arrows and function keys. Shortcuts use physical key events. Unicode input depends on host support. |
 | Zoom | Pan by touch, select 2× to 4× and lock a region. Relative mode estimates pointer position. The tool reuses video frames and pauses after repeated skips. |
-| Stats | Compare decoded and displayed FPS, skipped presentations, requested bitrate, queue estimates and network RTT. Dashes indicate unavailable readings. |
+| Statistics | Compare decoded and displayed FPS, skipped presentations, requested bitrate, queue estimates and network RTT. Dashes indicate unavailable readings. |
 
 ### Settings and recovery
 
-Global settings apply to all PCs unless overridden in **This PC settings**. A default field follows the global value. Video and host sound changes take effect on the next connection. The in-stream controls adjust local gain, mute, speed, scroll direction and status now. Button swaps are one-to-one and only affect remote gameplay.
+Global settings apply to all PCs unless overridden in **PC settings**. A default field follows the global value. Video and host sound changes take effect on the next connection. While streaming, Tools gives direct access to volume, mute and pointer speed. Open Tools → Settings for scroll direction, status and other preferences. Button swaps are one-to-one and only affect remote gameplay.
 
-For Wake, enter a 12-digit hexadecimal MAC under Edit. **Wake computer** sends one local broadcast on a matching subnet and waits up to 30 seconds for a response. It never launches an app. A PC and network configured for Wake-on-LAN are required.
+For Wake, enter a 12-digit hexadecimal MAC in **Edit name or address**. **Wake PC** sends one local broadcast on a matching subnet and waits up to 30 seconds for a response. It never launches an app. A PC and network configured for Wake-on-LAN are required.
 
 Optional automatic reconnect waits 1, 2 and 4 seconds after an interruption. It resumes only the same running app on a verified PC. A changed identity or revoked pairing stops recovery. Use Cancel to stop waiting. If a display request fails, retry with matching disabled.
 
@@ -69,12 +69,12 @@ The package script runs the offline tests, then creates a versioned ZIP and SHA-
 
 ## Tests
 
-`./scripts/test.sh` tests screen layout and touch targets at both panel sizes, input validation, video decoding, controller detection and a failed private key write. Set `UI_FONT` to a font path or `TEST_FRAME` to a single 640 × 360 H.264 test frame to override the defaults.
+`./scripts/test.sh` tests text and touch bounds, D-pad reachability, slider gestures, switches, per-PC overrides at both panel sizes, input validation, video decoding, controller detection and a failed private key write. Set `UI_FONT` to a font path or `TEST_FRAME` to a single 640 × 360 H.264 test frame to override the defaults.
 
 To test the release with the BananaOS Store manager and the catalog containing this app, run
 
 ```sh
-python3 scripts/test-store.py /path/to/rocknixds-store /path/to/store/catalog.json dist/rgdsmoon-0.5.0-aarch64.zip dist/rgdsmoon-0.1.1-aarch64.zip
+python3 scripts/test-store.py /path/to/rocknixds-store /path/to/store/catalog.json dist/rgdsmoon-0.6.0-aarch64.zip dist/rgdsmoon-0.5.0-aarch64.zip
 ```
 
 The Store test uses temporary directories for both models. Supply a previous ZIP to exercise upgrade and rollback. It checks tile media, checksum rejection, reinstall and preservation of dummy pairing and profile files.

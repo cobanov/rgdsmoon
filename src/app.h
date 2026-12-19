@@ -24,7 +24,10 @@ struct App {
         Quitting,
         Stopping,
         Countdown,
-        Verifying
+        Verifying,
+        Picker,
+        LibraryMenu,
+        Maintenance
     };
     enum Tool { Trackpad, Keyboard, Quick, Zoom, Stats, Disconnect };
     enum Action {
@@ -87,15 +90,19 @@ struct App {
         RetryDisplay,
         PlayLast,
         ShowApps,
-        NextKeys,
         MenuActions,
-        UseSession,
+        ManageData,
+        Slider,
+        Inherit,
+        ResetYes,
+        SessionVideo,
         Row = 100,
         PickApp = 200,
         Section = 300,
         Category = 400,
-        Minus = 500,
-        Plus = 600,
+        Setting = 500,
+        Choice = 600,
+        Manage = 800,
         Character = 700,
         ToolTab = 900,
         Key = 1000,
@@ -114,7 +121,11 @@ struct App {
     Restart restart;
     int result = -1, selected = 0, first = 0, focus = None, dialog = None, editing = 0, field = Address,
         keys = 0;
-    int category = 0, settingPage = 0, filter = 0, offset = 0, game = 0, quick = -1, expected = 0, tries = 0;
+    int dialogFocus = None, settingsFocus = None;
+    Page pickerFrom = Options;
+    int picking = 0, picked = 0;
+    SDL_FingerID sliderFinger = -1;
+    int category = 0, filter = 0, offset = 0, game = 0, quick = -1, expected = 0, tries = 0;
     bool live = false, dirty = true, local = false, shift = false, sessionUsed = false, testing = false;
     bool playIdle = false, keepDisplay = false, failedStart = false, hasFrame = false, changedKey = false,
          refreshing = false;
@@ -204,7 +215,7 @@ struct App {
         dirty = true;
         notice.clear();
         repeatAction = 0;
-        fingerButton = -1;
+        fingerButton = sliderFinger = -1;
         v.hits.clear();
     }
     void home() {
@@ -222,6 +233,7 @@ struct App {
     }
     void ask(int yes, string title, string msg) {
         origin = page;
+        dialogFocus = focus;
         dialog = yes;
         prompt = std::move(title);
         detail = std::move(msg);
@@ -273,9 +285,10 @@ struct App {
     }
     void settings(bool perPC) {
         afterSettings = page;
+        settingsFocus = focus;
         local = perPC;
         draft = db;
-        category = settingPage = 0;
+        category = 0;
         go(Options, Category);
     }
     Settings &values() { return local ? draft.find(selected)->overrides : draft.global; }
@@ -283,21 +296,50 @@ struct App {
         return (editing ? address != pc()->ip || mac != pc()->mac || name != pc()->name
                         : !address.empty() || !name.empty() || !mac.empty());
     }
-    void adjust(int key, int delta) {
+    bool rangeField(int k) const { return k == Volume || k == Bitrate || k == Speed || k == Deadzone; }
+    void setValue(int key, int value) {
         if (page == Options) {
-            auto &x = values()[key];
-            int min = local ? -1 : 0, max = specs[key].max;
-            x = x + delta > max ? min : x + delta < min ? max : x + delta;
-        } else if (live) {
-            int max = specs[key].max;
+            values()[key] = value;
+        } else if (page == Playing && tool == Quick && pc()) {
             auto next = db;
-            auto &s = next.find(selected)->overrides;
-            s[key] = (current[key] + delta + max + 1) % (max + 1);
+            next.find(selected)->overrides[key] = value;
             if (commit(std::move(next))) {
-                current = db.effective(selected);
+                current[key] = db.effective(selected)[key];
                 media::gain = current[Muted] ? 0 : current[Volume];
             }
         }
+    }
+    void chooseSetting(int key) {
+        int value = page == Options ? values()[key] : current[key];
+        if (specs[key].max == 1 && (page == Playing || !local)) {
+            setValue(key, !value);
+            return;
+        }
+        pickerFrom = page;
+        picking = key;
+        picked = value;
+        go(Picker, rangeField(key) ? Slider : value < 0 ? Inherit : Choice + value);
+    }
+    void finishPicker(bool save) {
+        if (pickerFrom == LibraryMenu) {
+            go(LibraryMenu, SessionVideo);
+            if (save)
+                quick = picked;
+            return;
+        }
+        go(pickerFrom, Setting + picking);
+        if (save)
+            setValue(picking, picked);
+    }
+    void settingRow(int key, int value, int def, int y, int height);
+    void drawPicker();
+    void drawSettings();
+    void drawProfile(const string &title, const string &first, const string &second);
+    void drawLibrary();
+    void returnFromSettings() {
+        go(afterSettings, settingsFocus);
+        if (page == Library)
+            alignLibrary();
     }
     void applySettings() {
         if (!commit(draft)) {
@@ -315,10 +357,11 @@ struct App {
         quick = -1;
         keepDisplay = false;
         if (live) {
-            input.release();
+            if (!testing)
+                input.release();
             tool = Quick;
         }
-        go(afterSettings);
+        returnFromSettings();
         notice = db.readOnly ? "Session only. Storage is read only." : "Settings saved";
     }
     // Only one authenticated job owns libgamestream at a time. Changing
@@ -600,7 +643,7 @@ struct App {
     }
     void releaseInputs() {
         repeatAction = 0;
-        fingerButton = -1;
+        fingerButton = sliderFinger = -1;
         if (live)
             input.release();
     }
