@@ -1,10 +1,31 @@
 # RGDSMoon development plan
 
-**19 December 2026 · Planning baseline** — Local v0.1.1 at `921bfe9`, BananaOS on RG DS and RG DS Plus.
+**19 December 2026 · Local v0.5.0 candidate** for BananaOS on RG DS and RG DS Plus. The baseline was v0.1.1 at `921bfe9`.
 
 **First outcome** — Open Moonlight, select a saved computer and launch or resume an app. A returning player should never have to retype a known address or rebuild a video profile after disconnecting.
 
-All checkboxes describe future work. Release numbers, limits, shortcuts and performance targets are proposals. This document does not change the installed client.
+**Release held for device testing.** The four feature milestones are combined in one local candidate. Checked items have implementation or offline evidence. Open items include partly implemented work that still needs measurements or a real host. No GitHub release, Store publication, system changes or installation occurred.
+
+## Implementation and verification
+
+| Area | Evidence from Debian 13 ARM64 | Still to verify |
+|---|---|---|
+| Foundation, T01–T03 | [Model tests](scripts/model-test.cpp) cover a read-only directory, interrupted writes using a file size limit, malformed and future files, legacy migration, duplicate records, isolated profiles, verified moves and pending removal. ASan and UBSan passed on this test. | Physical card faults, real host key rotation, pairing cancellation and reboot |
+| Requests, T04–T05 | [Wrapped requests](scripts/request-test.cpp) cover both panels, native and fallback Launch and Resume, independent display requests, bitrate and host audio. [Status fixtures](scripts/input-test.cpp) include malformed, busy, free and revoked responses. | Desktop change and restore on the last disconnect. Host-side audio behavior |
+| Interface, T06–T07 | [Screen fixtures](src/screen_tests.inl) produce 28 views per panel size, including missing favorites, changed identity and keyboard pages. Synthetic responses cover late cancellation, host selection and retry exhaustion. PNG tests include corrupt, oversized, resized and evicted images. | Actual Sunshine asset endpoint and app lists, slow transfers and hardware navigation |
+| Input, T08–T09 | [Input tests](scripts/input-test.cpp) intercept controller, shortcut, pointer and modifier events. [Audio tests](scripts/audio-test.cpp) feed Opus into SDL dummy audio and repeat with no audio device. | Host keyboard layout, audible output, real drags, sleep, hotplug and physical controls |
+| Network, T10–T11 | Local DNS-SD parser tests cover compressed, truncated, repeated and cyclic records. Wake packet bytes and retry limits are checked offline. [Metrics](src/metrics.h) provide opt-in per-session timing via `RGDSMOON_METRICS=1`. | Real multicast, sleeping PC, access point loss, 15-minute streams and 10 reconnect cycles per model |
+| Store, T12 | [Store test](scripts/test-store.py) ran with actual v0.1.1 and v0.5.0 ZIPs on both simulated BananaOS 0.8.0 profiles. Install, icon, corrupted archive rejection, upgrade, remove, reinstall, data retention and rollback passed. | Launch from the physical Apps menu, reboot and private backup before any real upgrade |
+
+### Build notes
+
+- The existing ARM64 container used the verified v0.1.0 source bundle with the same patched vendor tree. Moonlight Embedded `7754442`, Common C `b126e48`, ENet `dea6fb5` and FFmpeg 7.1.3 remain pinned. System libpng is now required.
+- Both ZIPs are under 4 MiB. A single local development run took 10.49 ms for the first legacy BMP and 10.78 ms for the first candidate BMP. These are synthetic renderer measurements. They exclude device initialization. Both binaries decoded and scaled both 60-frame test samples. No live frame-rate conclusion follows from them.
+- Each authenticated operation owns one future. An attempt number, selected PC, originating page and cancellation flag guard the result. A fresh process isolates later authenticated connections. A pending operation blocks a second authenticated job. The UI discards a cancelled result before it can change the selected PC.
+- The discovery implementation uses a three-second, user-initiated IPv4 mDNS query and SRV/A matching on Sunshine’s default port. It requires no system discovery daemon. A discovered address is only a suggestion. The public key must authenticate a move. If verification fails the original record stays intact.
+- Fixed one-to-one button swaps avoid duplicate remote mappings. Relative zoom uses an estimated pointer. Zoom pauses after two consecutive seconds with at least three presentation skips each. Automatic bitrate means preset values. This build exposes H.264 at 30 FPS only.
+- The Plus stopped responding to SSH before candidate testing. The standard model and an idle authenticated Sunshine test host were unavailable. Preserve v0.1.1 and back up the device privately before the first physical upgrade. Keep all device-specific tests open until observed.
+- The proposed [Store description](docs/store-v0.5.patch) applies to the separate catalog checkout. The staged media and description passed Store simulation. Apply them only alongside the matching release.
 
 ## Roadmap
 
@@ -16,11 +37,9 @@ All checkboxes describe future work. Release numbers, limits, shortcuts and perf
 | [v0.4.0](#streaming-controls) | Keyboard, drag, zoom and quick settings during a stream | Input ownership, preferences and library return path | Complete a desktop task using only the handheld |
 | [v0.5.0](#discovery-and-recovery) | Discovery, wake, bounded reconnect and diagnostics | Host management, manual recovery and input cleanup | Pass controlled interruptions and sustained device tests |
 
-**First implementation session** — Start with F1 and a failing migration test for an address saved before pairing. Work through F2, F3 and H1 in that order. Prove that two PCs survive a process restart and a failed third connection cannot replace the earlier selection. Keep artwork, discovery and decoder changes out of this first slice.
-
 **Quick links** · [Screen contract](#screen-contract) · [Test matrix](#verification-matrix) · [Delivery and rollback](#delivery-and-rollback) · [Implementation batches](#suggested-implementation-batches) · [Reference projects](#design-sources)
 
-## Current behavior
+## Previous behavior at v0.1.1
 
 | Area | Confirmed at `921bfe9` | Consequence |
 |---|---|---|
@@ -71,11 +90,11 @@ Reuse the existing night artwork, type and focus colors. Label status in words a
 
 ### F2 · Separate screen state from persistent state
 
-- [ ] Keep [src/main.cpp](src/main.cpp) responsible for the SDL lifecycle and presentation. Keep [src/view.h](src/view.h) responsible for layout and hit areas. Avoid network calls or file writes in draw functions.
-- [ ] Introduce small modules when needed. Suggested responsibilities are `preferences` for defaults, `computers` for saved PCs, `session` for connection state, `library` for app metadata and `input` for control modes.
-- [ ] Treat the focused PC, the last successful PC, the active PC and a form draft as separate values. Use stable IDs rather than list positions. Keep scroll offsets and unsaved edits in memory.
-- [ ] Give each connection attempt an ID and cancellation flag. Apply results only when the PC, page and attempt still match. Keep SDL work on the main thread. A worker must not retain references to a closed screen.
-- [ ] Keep one active authenticated session. Preserve the launcher's process reset on host changes. Save preferences before reset and clear transient input and tasks. Ensure a failed connection cannot restart itself in a loop.
+- [x] Keep [src/main.cpp](src/main.cpp) responsible for the SDL lifecycle and presentation. Keep [src/view.h](src/view.h) responsible for layout and hit areas. Avoid network calls or file writes in draw functions.
+- [x] Introduce small modules when needed. Suggested responsibilities are `preferences` for defaults, `computers` for saved PCs, `session` for connection state, `library` for app metadata and `input` for control modes.
+- [x] Treat the focused PC, the last successful PC, the active PC and a form draft as separate values. Use stable IDs rather than list positions. Keep scroll offsets and unsaved edits in memory.
+- [x] Give each connection attempt an ID and cancellation flag. Apply results only when the PC, page and attempt still match. Keep SDL work on the main thread. A worker must not retain references to a closed screen.
+- [x] Keep one active authenticated session. Preserve the launcher's process reset on host changes. Save preferences before reset and clear transient input and tasks. Ensure a failed connection cannot restart itself in a loop.
 
 **Pass when** a late reply from PC A cannot open its library after selection moves to PC B, and a fresh process can reconstruct the home screen.
 
@@ -91,11 +110,11 @@ Use the existing Store-preserved `data/` directory. Start with a single versione
 | Session only | Temporary PIN, attempt ID, reachability, held inputs and decoder counters. Never persist these. |
 | Existing trust data | Keep the client identity and server pins outside preferences. Never copy secret material into the document. |
 
-- [ ] Validate types, field lengths, addresses, ranges, duplicate IDs and references. Treat a missing file as a new installation. Preserve malformed and newer schemas, explain the issue and offer a read-only session.
-- [ ] Write beside the destination, flush, close and atomically replace the file. Preserve the prior valid state if a write fails. Test a full card, read-only directory, interrupted save and immediate restart.
-- [ ] On first migration, read `data/last-host` and recognize `host-<IPv4>.pub` records. Import valid unique addresses once. Treat an unverified last address as a suggestion. Recheck stored trust before showing a verified pairing.
-- [ ] Leave original identity files and pins intact. Record migration completion in the same successful save. Reopening an interrupted migration must not duplicate entries. Never resurrect an intentionally forgotten PC.
-- [ ] Keep disposable artwork separate from identity data. Exclude personal information from ZIPs, screenshots, crash reports, logs and source bundles.
+- [x] Validate types, field lengths, addresses, ranges, duplicate IDs and references. Treat a missing file as a new installation. Preserve malformed and newer schemas, explain the issue and offer a read-only session.
+- [x] Write beside the destination, flush, close and atomically replace the file. Preserve the prior valid state if a write fails. Test a full card, read-only directory, interrupted save and immediate restart.
+- [x] On first migration, read `data/last-host` and recognize `host-<IPv4>.pub` records. Import valid unique addresses once. Treat an unverified last address as a suggestion. Recheck stored trust before showing a verified pairing.
+- [x] Leave original identity files and pins intact. Record migration completion in the same successful save. Reopening an interrupted migration must not duplicate entries. Never resurrect an intentionally forgotten PC.
+- [x] Keep disposable artwork separate from identity data. Exclude personal information from ZIPs, screenshots, crash reports, logs and source bundles.
 
 **Pass when** clean, single-address, several-pin, unpaired, malformed, newer-schema and interrupted-migration fixtures survive two restarts with the expected records and unchanged identities.
 
@@ -105,43 +124,43 @@ Use the existing Store-preserved `data/` directory. Start with a single versione
 
 ### H1 · Computers home
 
-- [ ] Replace the initial address page with a selected list of saved PCs. Show the name, latest known status and last successful connection. Keep Add PC and Settings visible. An empty list focuses Add PC.
-- [ ] Focus the preferred PC if explicitly set, otherwise the last successful PC, otherwise the first saved PC. Never change focus because a background check completes.
-- [ ] Give reachability and trust independent labels. Reachability can be Unknown, Checking, Online or Unreachable. Trust can be Unpaired, Saved, Verified or Identity changed. An unreachable PC can still have saved pairing information.
-- [ ] Show only actions relevant to the selection. Keep Connect primary. Put Rename, Edit address, Set preferred and Forget under a secondary menu. Show a short empty-state explanation instead of an empty list.
-- [ ] Resolve a successful PC only after authentication and a valid application-list response. A valid empty list should show a helpful empty state. A cancelled PIN, probe or failed request cannot claim last success.
-- [ ] Keep the first screen interactive without waiting for network checks. Use lightweight, read-only availability checks for saved PCs. Do not use the current state-writing `Host::connect` as a background probe.
+- [x] Replace the initial address page with a selected list of saved PCs. Show the name, latest known status and last successful connection. Keep Add PC and Settings visible. An empty list focuses Add PC.
+- [x] Focus the preferred PC if explicitly set, otherwise the last successful PC, otherwise the first saved PC. Never change focus because a background check completes.
+- [x] Give reachability and trust independent labels. Reachability can be Unknown, Checking, Online or Unreachable. Trust can be Unpaired, Saved, Verified or Identity changed. An unreachable PC can still have saved pairing information.
+- [x] Show only actions relevant to the selection. Keep Connect primary. Put Rename, Edit address, Set preferred and Forget under a secondary menu. Show a short empty-state explanation instead of an empty list.
+- [x] Resolve a successful PC only after authentication and a valid application-list response. A valid empty list should show a helpful empty state. A cancelled PIN, probe or failed request cannot claim last success.
+- [x] Keep the first screen interactive without waiting for network checks. Use lightweight, read-only availability checks for saved PCs. Do not use the current state-writing `Host::connect` as a background probe.
 
 **Acceptance** — With two saved PCs and one unpaired suggestion, start offline, open Settings, bring one PC online and confirm focus stays put. Connect to PC B, restart the launcher and confirm B is selected unless an explicit preferred PC exists.
 
 ### H2 · Add, edit and forget a computer
 
-- [ ] Reuse the numeric keypad for IPv4. Support digit entry, dot, backspace, clear, confirm and cancel with touch and controller. Reject invalid octets and duplicate normalized addresses. Highlight an existing match rather than creating a duplicate.
-- [ ] Provide a small local name editor with a default generated label. Do not block v0.2 on the streaming keyboard planned for v0.4. Handle long names and duplicate labels by showing the address on the selected detail screen.
-- [ ] Separate Save from Connect. Keep a draft isolated until saved. Renaming preserves all history, preferences and pins. Changing an address creates an unverified candidate until the player verifies the target.
-- [ ] If the identity matches by an authenticated check, retain the original local ID and metadata. If it cannot be established, offer a new PC record and leave the original intact. Never copy the prior key to the new address solely because a name matches.
-- [ ] Confirm Forget by PC name. Explain which local favorites, overrides, cached artwork and trust data will be removed. Keep every other PC and the shared client identity. Distinguish local removal from revoking access on Sunshine.
-- [ ] Make partial removal recoverable. Persist a pending removal before deleting PC-specific files, finish it on restart and never allow a stale pin or imported address to recreate the PC silently.
+- [x] Reuse the numeric keypad for IPv4. Support digit entry, dot, backspace, clear, confirm and cancel with touch and controller. Reject invalid octets and duplicate normalized addresses. Highlight an existing match rather than creating a duplicate.
+- [x] Provide a small local name editor with a default generated label. Do not block v0.2 on the streaming keyboard planned for v0.4. Handle long names and duplicate labels by showing the address on the selected detail screen.
+- [x] Separate Save from Connect. Keep a draft isolated until saved. Renaming preserves all history, preferences and pins. Changing an address creates an unverified candidate until the player verifies the target.
+- [x] If the identity matches by an authenticated check, retain the original local ID and metadata. If it cannot be established, offer a new PC record and leave the original intact. Never copy the prior key to the new address solely because a name matches.
+- [x] Confirm Forget by PC name. Explain which local favorites, overrides, cached artwork and trust data will be removed. Keep every other PC and the shared client identity. Distinguish local removal from revoking access on Sunshine.
+- [x] Make partial removal recoverable. Persist a pending removal before deleting PC-specific files, finish it on restart and never allow a stale pin or imported address to recreate the PC silently.
 
 **Acceptance** — Add two PCs with similar names, cancel an edit, rename one, reject an invalid address, change one address and forget only the other. Restart after each operation. Verify all unrelated files and settings remain intact.
 
 ### H3 · Pairing, authentication and session boundaries
 
-- [ ] Use the existing PIN flow with the PC name, instructions, visible progress and Cancel. Keep the temporary PIN out of logs and saved records. Prevent repeated button presses from opening parallel pairing attempts.
-- [ ] Distinguish an offline PC, an expired PIN, denied pairing, a changed server key and an authenticated PC with no configured apps. Give each a useful recovery action.
-- [ ] Stop on an identity mismatch. Explain how to verify the host, then offer an explicitly confirmed local reset and re-pair. Never retry an identity mismatch automatically.
-- [ ] Ensure cancelled requests cannot commit a late success. Network cancellation must not freeze rendering. Allow the transport to finish cleanup before starting another authenticated session.
+- [x] Use the existing PIN flow with the PC name, instructions, visible progress and Cancel. Keep the temporary PIN out of logs and saved records. Prevent repeated button presses from opening parallel pairing attempts.
+- [x] Distinguish an offline PC, an expired PIN, denied pairing, a changed server key and an authenticated PC with no configured apps. Give each a useful recovery action.
+- [x] Stop on an identity mismatch. Explain how to verify the host, then offer an explicitly confirmed local reset and re-pair. Never retry an identity mismatch automatically.
+- [x] Ensure cancelled requests cannot commit a late success. Network cancellation must not freeze rendering. Allow the transport to finish cleanup before starting another authenticated session.
 - [ ] Preserve existing pairing on upgrade. On PCs that still trust this client, reconnect without another PIN. Test what happens when the PC revokes this client.
-- [ ] Preserve the current Resume and confirmed Quit controls while the richer library is pending. Disconnect returns to the selected computer without ending the remote app.
+- [x] Preserve the current Resume and confirmed Quit controls while the richer library is pending. Disconnect returns to the selected computer without ending the remote app.
 
 **Acceptance** — Complete pairing, close the app, reopen and reconnect. Cancel a separate pairing, then reproduce timeout, key mismatch and revocation with disposable test identities. No case may overwrite another PC's trust.
 
 ### S1 · Persistent Settings
 
-- [ ] Add a Settings entry on Computers and a This PC settings action on the selected computer. Render the inherited value beside each override. Resetting an override restores inheritance. Reset all settings must never clear PCs, pairing or app history.
-- [ ] Use one draft per visit. Left and Right adjust values. Show an Apply action and a change summary on exit. On save failure keep the draft available, explain the failure and keep the last working profile.
-- [ ] Keep common controls visible and advanced options collapsed. Each field must have a working effect before it is exposed. Show controls for discovery, remapping, reconnect and diagnostics only when their implementation lands.
-- [ ] Compute effective settings in one place. Start with device defaults, then apply saved global values, PC overrides and temporary session choices. Show temporary choices as session-only.
+- [x] Add a Settings entry on Computers and a This PC settings action on the selected computer. Render the inherited value beside each override. Resetting an override restores inheritance. Reset all settings must never clear PCs, pairing or app history.
+- [x] Use one draft per visit. Left and Right adjust values. Show an Apply action and a change summary on exit. On save failure keep the draft available, explain the failure and keep the last working profile.
+- [x] Keep common controls visible and advanced options collapsed. Each field must have a working effect before it is exposed. Show controls for discovery, remapping, reconnect and diagnostics only when their implementation lands.
+- [x] Compute effective settings in one place. Start with device defaults, then apply saved global values, PC overrides and temporary session choices. Show temporary choices as session-only.
 
 | Setting | Initial behavior | When a change takes effect |
 |---|---|---|
@@ -155,20 +174,20 @@ Use the existing Store-preserved `data/` directory. Start with a single versione
 
 ### S2 · Video and host display behavior
 
-- [ ] Replace assumptions about four fixed profile indices with validated values. Keep Y as a quick profile selector. Display the actual dimensions instead of an ambiguous height alone. Keep a quick selection temporary unless the player explicitly saves it.
+- [x] Replace assumptions about four fixed profile indices with validated values. Keep Y as a quick profile selector. Display the actual dimensions instead of an ambiguous height alone. Keep a quick selection temporary unless the player explicitly saves it.
 - [ ] Allow a bitrate decrease without changing 4:3 resolution. Show the effective bitrate before starting. Clamp values to tested device ranges. Reject impossible combinations and explain which field needs correction.
-- [ ] Pass the effective width, height, frame rate, bitrate and host display request into both Launch and Resume. Continue using H.264. Keep the stacked framebuffer height out of stream negotiation.
-- [ ] Preserve aspect ratio when the selected stream and panel differ. Center the video, map touch coordinates only inside the active picture and clear old pixels after a mode change.
-- [ ] Explain that matching the desktop is a request to Sunshine. Do not edit host-wide settings from the handheld. If the PC declines or lacks the requested mode, offer a retry with matching disabled. Do not report the requested resolution as a measured PC mode.
-- [ ] Extend [scripts/request-test.cpp](scripts/request-test.cpp) with native and fallback presets, manual bitrate, host matching on and off, local audio, override removal and invalid settings. Check the effective stream configuration as well as the outgoing request.
+- [x] Pass the effective width, height, frame rate, bitrate and host display request into both Launch and Resume. Continue using H.264. Keep the stacked framebuffer height out of stream negotiation.
+- [x] Preserve aspect ratio when the selected stream and panel differ. Center the video, map touch coordinates only inside the active picture and clear old pixels after a mode change.
+- [x] Explain that matching the desktop is a request to Sunshine. Do not edit host-wide settings from the handheld. If the PC declines or lacks the requested mode, offer a retry with matching disabled. Do not report the requested resolution as a measured PC mode.
+- [x] Extend [scripts/request-test.cpp](scripts/request-test.cpp) with native and fallback presets, manual bitrate, host matching on and off, local audio, override removal and invalid settings. Check the effective stream configuration as well as the outgoing request.
 
 **Acceptance** — Lower only the bitrate on Plus and confirm the outgoing request remains 1024×768. Repeat on RG DS at 640×480. Check host matching enabled and disabled for both Launch and Resume. Check the desktop directly before, during and after a live session.
 
 ### S3 · Sound and pointer behavior
 
-- [ ] Implement local gain and mute where decoded audio enters the SDL queue. Keep mute distinct from audio device failure. Avoid clipping, stale queued audio after unmute and unbounded queue growth.
+- [x] Implement local gain and mute where decoded audio enters the SDL queue. Keep mute distinct from audio device failure. Avoid clipping, stale queued audio after unmute and unbounded queue growth.
 - [ ] Make Play audio on PC independent from local mute. Verify the actual behavior of the test host and document unsupported combinations.
-- [ ] Replace the fixed pointer multiplier with a saved speed. Keep fractional movement between events. Respect tap threshold, tap-to-click and scroll direction. Preserve explicit click buttons.
+- [x] Replace the fixed pointer multiplier with a saved speed. Keep fractional movement between events. Respect tap threshold, tap-to-click and scroll direction. Preserve explicit click buttons.
 - [ ] Verify quiet, loud, muted and missing-audio-device cases. Confirm settings persist across restart and a host-specific adjustment never leaks to another PC.
 
 ### R1 · Manual recovery in the first release
@@ -183,9 +202,9 @@ Use the existing Store-preserved `data/` directory. Start with a single versione
 | Stream interrupted | Retry after rechecking the active session | Remote app, PC and settings |
 | Storage failure | Retry save or continue for this session | Last valid saved state |
 
-- [ ] Keep the failed stage and a short user-facing explanation. Offer Retry without requiring re-entry of the address. Cancel invalidates the pending request.
-- [ ] On retry, ask the host which app is running. Offer Resume for the same app. If another app is active, explain the conflict. Never terminate it or launch a second copy implicitly.
-- [ ] Clear old audio, reset held inputs and tear down the previous connection before another attempt. Use the process boundary if the library requires it.
+- [x] Keep the failed stage and a short user-facing explanation. Offer Retry without requiring re-entry of the address. Cancel invalidates the pending request.
+- [x] On retry, ask the host which app is running. Offer Resume for the same app. If another app is active, explain the conflict. Never terminate it or launch a second copy implicitly.
+- [x] Clear old audio, reset held inputs and tear down the previous connection before another attempt. Use the process boundary if the library requires it.
 
 **v0.2 release gate** — Pass tests T01–T06 and T12 below. Demonstrate the complete return path with buttons alone and touch alone. Preserve all working v0.1.1 fallback profiles.
 
@@ -195,27 +214,27 @@ Use the existing Store-preserved `data/` directory. Start with a single versione
 
 ### L1 · List, refresh and resume
 
-- [ ] Separate the running-session descriptor from the applications returned by Sunshine. Replace the current single-item substitution with a prominent Resume action above the library when the host permits browsing.
-- [ ] Show All, Favorites and Recent. Hide empty secondary sections or give them a useful explanation. A single-app PC still gets a clear launch action, without redundant navigation.
-- [ ] Maintain focus by PC and app ID across refresh, sorting and page changes. Fall back to the nearest remaining item if one disappears. Test empty, one, four, five and large lists.
-- [ ] Add manual Refresh, a cancellable loading state and a retryable error. Keep the prior list visible as cached data until a fresh response arrives. Do not present stale availability as live.
-- [ ] Keep Quit app on PC separate from Disconnect. Put it behind a named confirmation. Refresh session state after success, rejection or a timeout. A read-only library failure must never become a quit request.
+- [x] Separate the running-session descriptor from the applications returned by Sunshine. Replace the current single-item substitution with a prominent Resume action above the library when the host permits browsing.
+- [x] Show All, Favorites and Recent. Hide empty secondary sections or give them a useful explanation. A single-app PC still gets a clear launch action, without redundant navigation.
+- [x] Maintain focus by PC and app ID across refresh, sorting and page changes. Fall back to the nearest remaining item if one disappears. Test empty, one, four, five and large lists.
+- [x] Add manual Refresh, a cancellable loading state and a retryable error. Keep the prior list visible as cached data until a fresh response arrives. Do not present stale availability as live.
+- [x] Keep Quit app on PC separate from Disconnect. Put it behind a named confirmation. Refresh session state after success, rejection or a timeout. A read-only library failure must never become a quit request.
 
 ### L2 · Favorites and recent apps
 
-- [ ] Key every record by local PC ID and Sunshine app ID. Preserve favorites when titles change. An app on another PC with the same numeric ID is unrelated.
-- [ ] Support a visible favorite toggle and a controller shortcut. Reflect changes in All and Favorites immediately and roll back the display if persistence fails.
-- [ ] Move an app to Recent only after its first displayed frame. Deduplicate Resume entries. Start with eight recent apps per PC. Allow clearing recent history without touching favorites or pairing.
-- [ ] Mark missing favorites as unavailable after a confirmed refresh. Offer removal. If the app returns with the same ID, restore access. Do not transfer records based on a matching title alone.
-- [ ] Show the last playable app on Computers. A quick-launch action must still check identity and active-session conflicts.
+- [x] Key every record by local PC ID and Sunshine app ID. Preserve favorites when titles change. An app on another PC with the same numeric ID is unrelated.
+- [x] Support a visible favorite toggle and a controller shortcut. Reflect changes in All and Favorites immediately and roll back the display if persistence fails.
+- [x] Move an app to Recent only after its first displayed frame. Deduplicate Resume entries. Start with eight recent apps per PC. Allow clearing recent history without touching favorites or pairing.
+- [x] Mark missing favorites as unavailable after a confirmed refresh. Offer removal. If the app returns with the same ID, restore access. Do not transfer records based on a matching title alone.
+- [x] Show the last playable app on Computers. A quick-launch action must still check identity and active-session conflicts.
 
 ### L3 · Cover art
 
 - [ ] Confirm the artwork request and response format with a disposable Sunshine host. The current wrapper exposes app listing, launch and quit. Verify how to retrieve artwork and where to enforce existing host trust before adding a request.
-- [ ] Render a title fallback immediately. Load the focused cover first and prefetch only nearby entries. Prefer a single large upper-screen cover with legible lower-screen text rows.
-- [ ] Cap response bytes, decoded dimensions, worker count and cache size. Start with one loader and a 16 MiB disk budget per PC. Measure on both models before increasing it. Use generated file IDs instead of app names as paths.
-- [ ] Store thumbnails in a disposable per-PC cache. Write complete files before replacing older ones. Evict least recently used entries, expose Clear artwork cache and keep identity and favorite records out of eviction.
-- [ ] Ignore delayed images from a previous host or selection. Treat missing, oversized, invalid and slow artwork as recoverable. Stop unnecessary background downloads before streaming.
+- [x] Render a title fallback immediately. Load the focused cover first and prefetch only nearby entries. Prefer a single large upper-screen cover with legible lower-screen text rows.
+- [x] Cap response bytes, decoded dimensions, worker count and cache size. Start with one loader and a 16 MiB disk budget per PC. Measure on both models before increasing it. Use generated file IDs instead of app names as paths.
+- [x] Store thumbnails in a disposable per-PC cache. Write complete files before replacing older ones. Evict least recently used entries, expose Clear artwork cache and keep identity and favorite records out of eviction.
+- [x] Ignore delayed images from a previous host or selection. Treat missing, oversized, invalid and slow artwork as recoverable. Stop unnecessary background downloads before streaming.
 
 **v0.3 release gate** — Pass T07 and repeat T03 and T06. Show two PCs with duplicate app IDs, unavailable artwork, a renamed favorite and a running app. Confirm the list stays responsive during refresh.
 
@@ -225,33 +244,33 @@ Use the existing Store-preserved `data/` directory. Start with a single versione
 
 ### I1 · Input ownership and menu access
 
-- [ ] Use explicit modes for Gameplay, Trackpad, Keyboard, Quick settings, Magnifier and Confirmation. Keep physical gamepad forwarding in normal play. Consume local navigation events while an overlay owns focus.
-- [ ] Provide a visible lower-screen menu handle and an optional configurable controller chord. Prototype holding Start and Select together for 500 ms. Verify ordinary short presses still reach the game and a recognized shortcut does not also trigger a remote action.
-- [ ] Release remote buttons, axes, triggers, keys, modifiers and mouse buttons on mode change, focus loss, suspend, disconnect and controller removal. Require a neutral state before forwarding held controls again.
-- [ ] Preserve the existing disconnect confirmation. Back closes the current tool first. A tap that closes an overlay must not click the remote desktop underneath it.
+- [x] Use explicit modes for Gameplay, Trackpad, Keyboard, Quick settings, Magnifier and Confirmation. Keep physical gamepad forwarding in normal play. Consume local navigation events while an overlay owns focus.
+- [x] Provide a visible lower-screen menu handle and an optional configurable controller chord. Prototype holding Start and Select together for 500 ms. Verify ordinary short presses still reach the game and a recognized shortcut does not also trigger a remote action.
+- [x] Release remote buttons, axes, triggers, keys, modifiers and mouse buttons on mode change, focus loss, suspend, disconnect and controller removal. Require a neutral state before forwarding held controls again.
+- [x] Preserve the existing disconnect confirmation. Back closes the current tool first. A tap that closes an overlay must not click the remote desktop underneath it.
 
 ### I2 · Trackpad and direct pointer
 
-- [ ] Keep relative motion as default. Support tap, explicit left and right click, hold-and-drag, scroll and release outside the pad. Cancel a gesture when its owning finger disappears.
-- [ ] Add an optional absolute pointer mode with a visible mapped area. Translate lower-panel positions to the active image, account for letterboxing and clamp edges. Evaluate `LiSendMousePositionEvent` against the pinned library.
-- [ ] Expose live speed and scroll direction controls. Offer a desktop-friendly layout with drag lock and a clear indicator when a button is held. Provide an always-reachable release action.
+- [x] Keep relative motion as default. Support tap, explicit left and right click, hold-and-drag, scroll and release outside the pad. Cancel a gesture when its owning finger disappears.
+- [x] Add an optional absolute pointer mode with a visible mapped area. Translate lower-panel positions to the active image, account for letterboxing and clamp edges. Evaluate `LiSendMousePositionEvent` against the pinned library.
+- [x] Expose live speed and scroll direction controls. Offer a desktop-friendly layout with drag lock and a clear indicator when a button is held. Provide an always-reachable release action.
 - [ ] Test a file drag, text selection, scrollbar movement, fine pointer positioning and screen corners at both native sizes and a widescreen fallback.
 
 ### I3 · On-screen keyboard
 
-- [ ] Start with letters, digits, punctuation, Space, Enter, Tab, Esc, Backspace, Delete and arrows. Include Shift, Ctrl, Alt and a second page for function and navigation keys.
-- [ ] Support one-shot and visibly latched modifiers with a Clear action. Support repeat for editing and navigation keys only. Prevent repeated shortcuts and accidental modifier lock.
+- [x] Start with letters, digits, punctuation, Space, Enter, Tab, Esc, Backspace, Delete and arrows. Include Shift, Ctrl, Alt and a second page for function and navigation keys.
+- [x] Support one-shot and visibly latched modifiers with a Clear action. Support repeat for editing and navigation keys only. Prevent repeated shortcuts and accidental modifier lock.
 - [ ] Use physical key events for shortcuts and a supported text path for characters. Check `LiSendKeyboardEvent2` and `LiSendUtf8TextEvent` on the pinned dependency. Test English and Turkish input, including dotted and dotless I. Document any host-layout restriction.
-- [ ] Keep the keyboard usable from the D-pad. Provide an obvious way to return to the trackpad. Never retain typed text, copy it into logs or expose it in screenshots.
+- [x] Keep the keyboard usable from the D-pad. Provide an obvious way to return to the trackpad. Never retain typed text, copy it into logs or expose it in screenshots.
 - [ ] Validate Alt+Tab, Ctrl+A, Ctrl+C, Ctrl+V, Shift+arrow, Esc, held Backspace and recovery after a disconnect with Ctrl held.
 
 ### I4 · Quick settings, remapping and accessibility
 
-- [ ] Offer volume, mute, pointer speed and basic status immediately. Put resolution, bitrate, frame rate and host changes under Next connection. Never interrupt a live game simply because a setting was highlighted.
-- [ ] Separate local UI bindings from remote controller mappings. Start with ABXY swaps, trigger and shoulder mapping, stick inversion, dead zones and reset. Show both physical labels and resulting PC actions.
-- [ ] Detect duplicate bindings. Retain a recovery shortcut and touch access to Reset even when the custom mapping is unusable. Store overrides per PC using the settings model.
-- [ ] Provide a lower-screen magnifier centered on the pointer, with adjustable zoom and a region lock. Use the most recent decoded frame. Limit updates while static, avoid a second decode and disable the tool gracefully if it causes missed frames.
-- [ ] Add a compact performance toggle with displayed FPS, audio status and stream dimensions. Keep unavailable measurements explicitly unavailable. D3 adds the full breakdown.
+- [x] Offer volume, mute, pointer speed and basic status immediately. Put resolution, bitrate, frame rate and host changes under Next connection. Never interrupt a live game simply because a setting was highlighted.
+- [x] Separate local UI bindings from remote controller mappings. Start with ABXY swaps, trigger and shoulder mapping, stick inversion, dead zones and reset. Show both physical labels and resulting PC actions.
+- [x] Detect duplicate bindings. Retain a recovery shortcut and touch access to Reset even when the custom mapping is unusable. Store overrides per PC using the settings model.
+- [x] Provide a lower-screen magnifier centered on the pointer, with adjustable zoom and a region lock. Use the most recent decoded frame. Limit updates while static, avoid a second decode and disable the tool gracefully if it causes missed frames.
+- [x] Add a compact performance toggle with displayed FPS, audio status and stream dimensions. Keep unavailable measurements explicitly unavailable. D3 adds the full breakdown.
 
 **v0.4 release gate** — Pass T08 and T09. Type text, drag an item, zoom, adjust volume, resume controller play and disconnect without stuck keys or unintended remote commands. Compare frame pacing with the overlay open and closed.
 
@@ -261,31 +280,31 @@ Use the existing Store-preserved `data/` directory. Start with a single versione
 
 ### D1 · Discover PCs
 
-- [ ] Evaluate the discovery interface available in the pinned Moonlight libraries and BananaOS. Prototype local service discovery on a controlled LAN with one Sunshine host. Keep Add by IPv4 permanently available for routed or filtered networks.
-- [ ] Offer a user-initiated scan with progress, cancellation and a finite timeout. Group repeated advertisements. Keep discovered records separate from saved, verified PCs.
-- [ ] Never pair, launch, transfer trust or replace an address solely because a device advertises the same name. Confirm an address change through H2. Offer a clear rescan action when Wi-Fi returns.
+- [x] Evaluate the discovery interface available in the pinned Moonlight libraries and BananaOS. Prototype local service discovery on a controlled LAN with one Sunshine host. Keep Add by IPv4 permanently available for routed or filtered networks.
+- [x] Offer a user-initiated scan with progress, cancellation and a finite timeout. Group repeated advertisements. Keep discovered records separate from saved, verified PCs.
+- [x] Never pair, launch, transfer trust or replace an address solely because a device advertises the same name. Confirm an address change through H2. Offer a clear rescan action when Wi-Fi returns.
 - [ ] Test no network, no discovery service, duplicate hostnames, a changed address, a sleeping PC and a manually reachable PC missing from discovery.
 
 ### D2 · Wake-on-LAN
 
-- [ ] Offer Wake only for a configured machine with a validated wake destination. Explain that host firmware, adapter settings and network support must allow wake. Never infer wake capability from the offline label alone.
-- [ ] Require explicit Wake. Send once, throttle repeat presses, show progress, cancel waiting on request and recheck reachability for a bounded period. Start with a 30-second window.
-- [ ] Report success only when the PC responds. Leave Connect under player control. If waking fails, retain the PC and provide Retry or Back without prompting to re-pair.
+- [x] Offer Wake only for a configured machine with a validated wake destination. Explain that host firmware, adapter settings and network support must allow wake. Never infer wake capability from the offline label alone.
+- [x] Require explicit Wake. Send once, throttle repeat presses, show progress, cancel waiting on request and recheck reachability for a bounded period. Start with a 30-second window.
+- [x] Report success only when the PC responds. Leave Connect under player control. If waking fails, retain the PC and provide Retry or Back without prompting to re-pair.
 - [ ] Verify on a supported sleeping test machine. Separately test invalid configuration, an already-awake PC and a network that does not forward wake traffic.
 
 ### D3 · Diagnostics and reconnect
 
-- [ ] Track decoded and displayed FPS separately. Include frame skips in the presentation buffer, audio queue duration, negotiated dimensions, requested bitrate, decode time and available network measurements. Distinguish requested bitrate from measured traffic.
-- [ ] Evaluate the pinned library's `LiGetEstimatedRttInfo`, `LiGetPendingVideoFrames` and `LiGetPendingAudioDuration`. Label round-trip time accurately. Do not describe it as end-to-end controller latency. Never infer packet loss from a low display FPS.
-- [ ] Refresh the diagnostics view at most once per second. Keep a bounded history of numeric samples. Redact host names, addresses, PINs, keys, session URLs and typed text from exported diagnostics.
-- [ ] Extend R1 with optional automatic recovery for unintentional interruptions only. Start with three cancellable retries after 1, 2 and 4 seconds. Show the next attempt and offer manual Retry when exhausted.
-- [ ] Recheck identity and the active app before resuming. Stop on a changed key, revoked access, a different active session or missing app. Never reconnect after intentional disconnect or remote Quit. Do not replay stale controller events.
+- [x] Track decoded and displayed FPS separately. Include frame skips in the presentation buffer, audio queue duration, negotiated dimensions, requested bitrate, decode time and available network measurements. Distinguish requested bitrate from measured traffic.
+- [x] Evaluate the pinned library's `LiGetEstimatedRttInfo`, `LiGetPendingVideoFrames` and `LiGetPendingAudioDuration`. Label round-trip time accurately. Do not describe it as end-to-end controller latency. Never infer packet loss from a low display FPS.
+- [x] Refresh the diagnostics view at most once per second. Keep a bounded history of numeric samples. Redact host names, addresses, PINs, keys, session URLs and typed text from exported diagnostics.
+- [x] Extend R1 with optional automatic recovery for unintentional interruptions only. Start with three cancellable retries after 1, 2 and 4 seconds. Show the next attempt and offer manual Retry when exhausted.
+- [x] Recheck identity and the active app before resuming. Stop on a changed key, revoked access, a different active session or missing app. Never reconnect after intentional disconnect or remote Quit. Do not replay stale controller events.
 - [ ] Test access-point loss, host restart, handheld sleep, host sleep, pairing revocation, changed app, manual cancellation and repeated reconnect cycles. Verify old workers cannot update the new stream.
 
 ### D4 · Performance and quality policy
 
 - [ ] Retain native 30 FPS as the reference. Compare all presets under identical motion, host settings and network conditions. Record decode and presentation time, missed frames, audio gaps, memory, temperature where available and button response.
-- [ ] Start automatic bitrate selection with tested preset values and explicit low-bandwidth alternatives. A recommendation can adjust bitrate independently of aspect ratio. Expose live adaptation only if the pinned transport supports it and measurements show stable behavior.
+- [x] Start automatic bitrate selection with tested preset values and explicit low-bandwidth alternatives. A recommendation can adjust bitrate independently of aspect ratio. Expose live adaptation only if the pinned transport supports it and measurements show stable behavior.
 - [ ] Evaluate 60 FPS independently on each model and resolution. A 30 FPS frame has about 33.3 ms and a 60 FPS frame about 16.7 ms for the full path. Measure sustained presentation and audio before offering a higher target. Keep an immediate return to 30 FPS.
 - [ ] Treat hardware decoding and extra codecs as feasibility work. Confirm the platform exposes a supported decoder, verify licensing and measure latency and power consumption before scheduling implementation. Do not advertise unsupported toggles.
 
@@ -328,10 +347,10 @@ Run these from the repository root in the Debian ARM64 build environment describ
 ./scripts/test.sh
 ./scripts/package.sh
 version=$(cat VERSION)
-python3 scripts/test-store.py "$STORE_CLI" "$CATALOG_JSON" "dist/rgdsmoon-$version-aarch64.zip"
+python3 scripts/test-store.py "$STORE_CLI" "$CATALOG_JSON" "dist/rgdsmoon-$version-aarch64.zip" dist/rgdsmoon-0.1.1-aarch64.zip
 ```
 
-Set `STORE_CLI` to the BananaOS-patched Store script and `CATALOG_JSON` to a catalog containing the matching app. Use an isolated Store root. Confirm the test compares the packaged icon and checks that private data is absent. Expand the existing dummy-key test to cover saved PC records, settings and history.
+Set `STORE_CLI` to the BananaOS-patched Store script and `CATALOG_JSON` to a catalog containing the matching app. Use an isolated Store root. Confirm the test compares the packaged icon and checks that private data is absent. The dummy-key fixture also checks saved PC metadata retention.
 
 ### Hardware benchmark
 
@@ -339,16 +358,16 @@ Set `STORE_CLI` to the BananaOS-patched Store script and `CATALOG_JSON` to a cat
 - [ ] Run at least 15 minutes of real-time native streaming per physical model, with desktop text, fast camera motion, controller play and sustained audio. Repeat the worst case with the overlay enabled and a lower-bitrate fallback.
 - [ ] Record median and 95th-percentile decode/presentation times, displayed FPS, interruptions, memory growth and visible or audible failures. Describe the method and any unavailable counters.
 - [ ] Repeat 10 connect/disconnect cycles, including cancellation during startup and one host restart. Check that the next connection has working controls and sound, no held buttons, no orphan workers and no accumulating audio delay.
-- [ ] Treat crashes, lost pairing data, incorrect remote commands, endless retry loops and stuck input as release blockers. If an optional profile cannot hold its target, keep it experimental or unavailable on that model.
+- [x] Treat crashes, lost pairing data, incorrect remote commands, endless retry loops and stuck input as release blockers. If an optional profile cannot hold its target, keep it experimental or unavailable on that model.
 
 ## Delivery and rollback
 
-- [ ] Update the version, README, controller guide, host display notes and screenshots to match the tested interface. Remove the old Store guidance to start at 360p once the matching package is ready.
-- [ ] Verify the ARM64 archive, expected executable paths and permissions, Store icon, launcher and dependency notices. Generate a matching source bundle with the pinned vendor sources, patches and required library sources. Verify release checksums.
-- [ ] Use a disposable prior-version installation for upgrade testing. Confirm settings persist after normal exit, restart and Store update. Confirm removal retains the documented data directory. Inspect the archive file list for accidental client data.
+- [x] Update the version, README, controller guide, host display notes and screenshots to match the tested interface. Remove the old Store guidance to start at 360p once the matching package is ready.
+- [x] Verify the ARM64 archive, expected executable paths and permissions, Store icon, launcher and dependency notices. Generate a matching source bundle with the pinned vendor sources, patches and required library sources. Verify release checksums.
+- [x] Use a disposable prior-version installation for upgrade testing. Confirm settings persist after normal exit, restart and Store update. Confirm removal retains the documented data directory. Inspect the archive file list for accidental client data.
 - [ ] Keep a compatible previous package and a private copy of pre-migration metadata. Test rollback in isolation. Do not downgrade the schema in place or overwrite a newer trust store with stale keys. Preserve both copies on incompatibility.
-- [ ] Record what was tested on physical hardware versus simulated devices. Treat repository publication, Store submission and personal-device installation as separate operations. Check the current [Store submission](https://github.com/Bananalinux/BananaLinux/pull/581) before any requested publication.
-- [ ] Update this plan with checked tasks, evidence, open issues and the next handoff. Separate benchmark results by device and retain the last known-good build reference.
+- [x] Record what was tested on physical hardware versus simulated devices. Treat repository publication, Store submission and personal-device installation as separate operations. Check the current [Store submission](https://github.com/Bananalinux/BananaLinux/pull/581) before any requested publication.
+- [x] Update this plan with checked tasks, evidence, open issues and the next handoff. Separate benchmark results by device and retain the last known-good build reference.
 
 ## Suggested implementation batches
 

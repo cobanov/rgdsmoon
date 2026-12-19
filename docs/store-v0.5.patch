@@ -1,0 +1,11 @@
+--- a/store/catalog.json
++++ b/store/catalog.json
+@@ -840,7 +840,7 @@
+       "releasedate": "20261218T000000",
+       "accent": "#86D6FF",
+       "summary": "Stream games from a Sunshine PC and use the lower screen as a trackpad.",
+-      "description": "Enter your PC’s IPv4 address on a trusted local network and type the four-digit PIN into Sunshine. Choose an app or resume a session. The top screen plays H.264 video with stereo audio. The lower touchscreen controls the mouse, scrolling and Escape. The built-in controller goes to the PC. Start at 360p and try 480p or 576p at a target of 30 FPS. Disconnect leaves the app running on the PC. The Store keeps the pairing files and last address on the card.",
++      "description": "Save or discover a Sunshine PC on your local network, then enter the pairing code in Sunshine. Choose an app, resume a session or open Favorites. H.264 streaming defaults to 640 × 480 on RG DS and 1024 × 768 on Plus at 30 FPS. Adjust bitrate or choose a smaller profile in Settings. Use the lower screen as a trackpad, keyboard or magnifier. Disconnect keeps the remote app open. The Store preserves pairing and computer settings on the card.",
+       "icon": "apps/rgdsmoon/icon.png",
+       "screenshots": [
+         "apps/rgdsmoon/screen-top.png",

@@ -1,239 +1,680 @@
 #pragma once
-#include "view.h"
-#include "host.h"
-#include <future>
-#include <chrono>
-
-struct Pad {
-    int flags=0;
-    short axis[6]{};
-    void send() {
-        auto inv=[](int n){return std::clamp(-n,-32767,32767);};
-        auto trig=[](int n){return std::clamp(n/128,0,255);};
-        LiSendMultiControllerEvent(0,1,flags,trig(axis[4]),trig(axis[5]),axis[0],inv(axis[1]),axis[2],inv(axis[3]));
-    }
-    void button(int index,bool down) {
-        static constexpr int bits[]={A_FLAG,B_FLAG,X_FLAG,Y_FLAG,BACK_FLAG,SPECIAL_FLAG,
-            PLAY_FLAG,LS_CLK_FLAG,RS_CLK_FLAG,LB_FLAG,RB_FLAG,UP_FLAG,DOWN_FLAG,LEFT_FLAG,RIGHT_FLAG};
-        if(index<0||index>=int(std::size(bits)))return;
-        if(down) flags|=bits[index];else flags&=~bits[index];
-        send();
-    }
-};
+#include "controls.h"
+#include "network.h"
+#include "covers.h"
+#include <deque>
+#include <optional>
 
 struct App {
-    enum Page {Address,Connecting,Loading,Pairing,Library,ConfirmQuit,Quitting,Starting,Playing,Failed};
-    enum Action {Dot=10,Erase,Clear,Connect,Back,Previous,Next,Quality,End,Left,Right,Esc,ScrollUp,ScrollDown,Touchpad,AskQuit,QuitGame,Choose=100};
+    enum Page {
+        Computers,
+        Details,
+        Editor,
+        Discover,
+        WakeWait,
+        Options,
+        Confirm,
+        Connecting,
+        Loading,
+        Pairing,
+        Library,
+        Starting,
+        Playing,
+        Failed,
+        Quitting,
+        Stopping,
+        Countdown,
+        Verifying
+    };
+    enum Tool { Trackpad, Keyboard, Quick, Zoom, Stats, Disconnect };
+    enum Action {
+        None = 0,
+        Back,
+        Connect,
+        Add,
+        Edit,
+        Save,
+        SaveConnect,
+        Name,
+        Address,
+        Mac,
+        Remove,
+        Preferred,
+        Scan,
+        Wake,
+        Global,
+        Local,
+        Apply,
+        Discard,
+        Reset,
+        ClearCache,
+        ClearHistory,
+        Previous,
+        Next,
+        Refresh,
+        Quit,
+        QuitYes,
+        ForgetYes,
+        TrustYes,
+        Retry,
+        Review,
+        Stop,
+        Quality,
+        Favorite,
+        Play,
+        Clear,
+        Erase,
+        Shift,
+        PageKeys,
+        Done,
+        Drag,
+        Left,
+        Right,
+        Esc,
+        Up,
+        Down,
+        DragPad,
+        ModShift,
+        ModCtrl,
+        ModAlt,
+        ClearMods,
+        ZoomLock,
+        ZoomLevel,
+        BackToPad,
+        DisconnectYes,
+        ChangePC,
+        VerifyPC,
+        RetryDisplay,
+        PlayLast,
+        ShowApps,
+        NextKeys,
+        MenuActions,
+        UseSession,
+        Row = 100,
+        PickApp = 200,
+        Section = 300,
+        Category = 400,
+        Minus = 500,
+        Plus = 600,
+        Character = 700,
+        ToolTab = 900,
+        Key = 1000,
+        TextKey = 1400
+    };
+    struct Restart {
+        int pc = 0, app = 0, tries = 0, quick = -1;
+        bool keepDisplay = false;
+    };
     View &v;
-    const std::array<Profile,4> profiles;
+    Preferences db, draft;
     Host host;
-    Page page=Address;
-    Pad pad;
-    int focus=0,profile=0,result=-1,fps=0,shown=0;
-    bool dirty=true,confirm=false,live=false;
-    Uint32 clock=0,downAt=0;
-    int mx=0,my=0,travel=0;
-    SDL_FingerID finger=-1;
+    Controls input;
+    Page page = Computers, origin = Computers, afterSettings = Computers;
+    Tool tool = Trackpad;
+    Restart restart;
+    int result = -1, selected = 0, first = 0, focus = None, dialog = None, editing = 0, field = Address,
+        keys = 0;
+    int category = 0, settingPage = 0, filter = 0, offset = 0, game = 0, quick = -1, expected = 0, tries = 0;
+    bool live = false, dirty = true, local = false, shift = false, sessionUsed = false, testing = false;
+    bool playIdle = false, keepDisplay = false, failedStart = false, hasFrame = false, changedKey = false,
+         refreshing = false;
+    string name, address, mac, notice, prompt, detail, failedStage, activeName;
+    Settings current = defaults();
+    Profile video{};
+    Computer *pc() { return db.find(selected); }
+    int panelH() const { return v.out->h / 2; }
+    Profile profile() {
+        auto p = videoProfile(db.effective(selected), v.w, panelH(), quick);
+        if (keepDisplay)
+            p.matchDisplay = false;
+        return p;
+    }
+    int lastGame() {
+        int result = 0;
+        int64_t latest = 0;
+        if (pc())
+            for (auto &[id, item] : pc()->apps)
+                if (item.played > latest) {
+                    result = id;
+                    latest = item.played;
+                }
+        return result;
+    }
+    struct Attempt {
+        uint64_t id = 0;
+        int pc = 0;
+        Page stage = Computers;
+    } active;
+    uint64_t epoch = 0;
     std::future<bool> task;
-    string notice;
-    explicit App(View &view):v(view),profiles(streamProfiles(view.w,view.out->h/2)) {
-        std::ifstream in("data/last-host");
-        string value; in>>value;
-        in_addr ip{};
-        if(inet_pton(AF_INET,value.c_str(),&ip)==1) host.address=value;
+    std::future<covers::Image> coverTask;
+    covers::Image cover;
+    int coverId = 0, fetching = 0, deferred = 0, prefetched = 0;
+    Uint32 coverDue = 0, meter = 0, zoomAt = 0, deadline = 0, wakeAgain = 0;
+    int shown = 0, lastDecoded = 0, fps = 0, decoded = 0;
+    string rtt = "--", queues = "--";
+    std::deque<int> history;
+    int zoomSkips = 0, slowZoom = 0;
+    std::map<string, bool> online;
+    std::future<bool> probe;
+    string probing;
+    size_t probeCursor = 0;
+    Uint32 nextProbe = 0;
+    std::atomic<bool> cancelScan{false};
+    std::future<std::map<string, string>> scan;
+    std::vector<std::pair<string, string>> found;
+    int repeatAction = 0;
+    Uint32 repeatDue = 0;
+    SDL_FingerID fingerButton = -1;
+    bool dragStarted = false, connectAfterSave = false;
+    Uint32 animation = 0;
+    std::vector<string> characters;
+
+    explicit App(View &view, bool fixture = false) : v(view), testing(fixture) {
+        if (!fixture && !db.load())
+            notice = "Storage unavailable. Read only.";
+        selected = db.selected();
+        focus = selected ? Row : Add;
+        if (selected)
+            first = indexOf(selected) / 4 * 4;
     }
-    void render() {
-        if(page!=Playing) v.header();
-        v.lower();
-        if(page==Address) {
-            v.text(v.small,320,353,"SUNSHINE  /  HOST IP",sky);
-            v.text(v.body,320,397,host.address.empty()?"0.0.0.0":host.address,host.address.empty()?muted:ink);
-            v.text(v.small,320,446,notice.empty()?"H.264    /    30 FPS":notice,notice.empty()?muted:rose);
-            for(int i=0;i<12;i++) {
-                int k=i<9?i+1:i==9?Dot:i==10?0:Erase;
-                v.button(23+151*(i%3),504+108*(i/3),140,96,k==Dot?".":k==Erase?"Delete":std::to_string(k),k,k>9?blue:navy);
-            }
-            v.button(476,504,141,96,"Exit",Back);
-            v.button(476,612,141,96,"Clear",Clear,blue);
-            v.button(476,720,141,204,"Connect",Connect,sky);
-        } else if(page==Library) {
-            int n=host.games.size();
-            v.text(v.label,320,367,host.address,sky);
-            v.text(v.small,320,414,"PAIRED   /   "+std::to_string(n)+(n==1?" APP":" APPS"),mint);
-            v.button(24,500,166,60,"Hosts",Back);
-            v.text(v.label,320,530,"Select app");
-            const Profile &p=profiles[profile];
-            v.button(450,500,166,60,p.matchDisplay?std::to_string(p.w)+" x "+std::to_string(p.h)
-                :std::to_string(p.h)+"p  /  30",Quality,blue);
-            int first=focus/4*4;
-            for(int i=first;i<std::min(first+4,n);i++)
-                v.button(24,577+72*(i-first),592,62,host.games[i].name,Choose+i,i==focus?sky:navy);
-            if(first) v.button(24,875,158,60,"Previous",Previous);
-            if(host.server.currentGame) v.button(146,803,348,66,"Quit app on PC",AskQuit,blue);
-            else v.text(v.small,320,905,std::to_string(1+first/4)+" / "+std::to_string((n+3)/4),muted);
-            if(first+4<n) v.button(458,875,158,60,"Next",Next);
-        } else if(page==ConfirmQuit || page==Quitting) {
-            v.text(v.label,320,371,host.address,sky);
-            v.text(v.body,320,622,"Quit the running app on the PC?");
-            v.text(v.label,320,680,"Unsaved progress may be lost.",rose);
-            if(page==ConfirmQuit) {
-                v.button(24,760,290,88,"Cancel",Back);
-                v.button(326,760,290,88,"Quit app on PC",QuitGame,rose);
-            } else v.text(v.label,320,802,"Closing...",muted);
-        } else if(page==Playing) {
-            if(confirm) {
-                v.text(v.body,320,635,"Disconnect the stream?");
-                v.text(v.label,320,685,"The app stays open on the PC.",muted);
-                v.button(24,760,288,90,"Cancel",Back);
-                v.button(328,760,288,90,"Disconnect",End,rose);
-            } else {
-                v.text(v.small,155,523,"LIVE    /    "+std::to_string(fps)+" FPS    /    "+std::to_string(profiles[profile].h)+"p",mint);
-                v.text(v.small,353,523,media::sound?"STEREO":"MUTED",muted);
-                v.button(462,494,154,58,"Disconnect",Back,blue);
-                v.button(24,568,464,254,"",Touchpad);
-                v.text(v.label,256,682,"Trackpad",sky);
-                v.text(v.small,256,717,"Tap to click",muted);
-                v.button(500,568,116,121,"Pg Up",ScrollUp);
-                v.button(500,701,116,121,"Pg Dn",ScrollDown);
-                v.button(24,835,226,90,"Left click",Left,blue);
-                v.button(262,835,226,90,"Right click",Right,blue);
-                v.button(500,835,116,90,"Esc",Esc);
-            }
-        } else {
-            v.text(v.label,320,365,host.address,sky);
-            v.text(v.label,320,410,page==Failed?notice:page==Pairing?"Pair with Sunshine":page==Loading?"Loading apps...":page==Connecting?"Connecting...":"Starting stream...",page==Failed?rose:muted);
-            if(page==Pairing) {
-                v.text(v.small,320,584,"ENTER THIS PIN IN SUNSHINE",sky);
-                v.text(v.code,320,670,host.pin);
-                v.text(v.label,320,764,"Open the PIN tab on your PC.",muted);
-            } else if(page==Starting && media::stage) v.text(v.label,320,677,LiGetStageName(media::stage),sky);
-            v.button(132,836,376,88,page==Failed?"Back to hosts":"Cancel",Back,blue);
+    int indexOf(int id) {
+        for (size_t i = 0; i < db.pcs.size(); i++)
+            if (db.pcs[i].id == id)
+                return int(i);
+        return 0;
+    }
+    bool commit(Preferences next) {
+        if (db.readOnly) {
+            db = std::move(next);
+            notice = "Read only. Session changes only.";
+            return true;
         }
-        dirty=false;
+        if (!testing && !next.save()) {
+            notice = "Save failed. Previous settings kept.";
+            dirty = true;
+            return false;
+        }
+        db = std::move(next);
+        return true;
     }
-    void click(int button) {
-        LiSendMouseButtonEvent(BUTTON_ACTION_PRESS,button);
-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE,button);
+    void go(Page p, int f = None) {
+        page = p;
+        focus = f;
+        dirty = true;
+        notice.clear();
+        repeatAction = 0;
+        fingerButton = -1;
+        v.hits.clear();
     }
-    void action(int key) {
-        if(key<0)return;
-        dirty=true;
-        if(page==Playing) {
-            if(key==Back) {
-                confirm=!confirm;
-                finger=-1;
-                if(confirm && live) {pad=Pad{};pad.send();}
-            }
-            else if(key==End && confirm) result=42;
-            else if(key==Left || key==Right) click(key==Left?BUTTON_LEFT:BUTTON_RIGHT);
-            else if(key==ScrollUp || key==ScrollDown) LiSendScrollEvent(key==ScrollUp?3:-3);
-            else if(key==Esc) {LiSendKeyboardEvent(27,KEY_ACTION_DOWN,0);LiSendKeyboardEvent(27,KEY_ACTION_UP,0);}
+    void home() {
+        if (sessionUsed) {
+            restart = {db.readOnly ? 0 : selected, 0, 0, -1};
+            result = 42;
             return;
         }
-        if(page==Quitting)return;
-        if(page==ConfirmQuit) {
-            if(key==Back) page=Library;
-            if(key==QuitGame) {
-                page=Quitting;
-                task=std::async(std::launch::async,[this]{
-                    return gs_quit_app(&host.server)==GS_OK || host.fail("Sunshine could not close the app");
+        if (!pc())
+            selected = db.selected();
+        first = indexOf(selected) / 4 * 4;
+        go(Computers, selected ? Row + indexOf(selected) - first : Add);
+        if (db.readOnly)
+            notice = "Storage unavailable. Read only.";
+    }
+    void ask(int yes, string title, string msg) {
+        origin = page;
+        dialog = yes;
+        prompt = std::move(title);
+        detail = std::move(msg);
+        go(Confirm, Back);
+    }
+    void edit(int id, string ip = "", string label = "") {
+        editing = id;
+        auto *p = db.find(id);
+        address = p ? p->ip : ip;
+        name = p ? p->name : label;
+        mac = p ? p->mac : "";
+        field = id ? Name : Address;
+        keys = 0;
+        shift = false;
+        go(Editor, Character);
+    }
+    bool savePC() {
+        if (!validAddress(address)) {
+            notice = "Enter a valid IPv4 address";
+            return false;
+        }
+        if (!mac.empty() && !macValid(mac)) {
+            notice = "Wake needs 12 hex digits";
+            return false;
+        }
+        int duplicate = db.byAddress(address);
+        if (duplicate && duplicate != editing) {
+            notice = "Already saved. Select it in Computers.";
+            return false;
+        }
+        auto next = db;
+        int id = editing;
+        if (!id || next.find(id)->ip != address) {
+            // A new address never inherits a previous server's trust or history.
+            id = next.add(address, name);
+            if (!id) {
+                notice = "Computer list full";
+                return false;
+            }
+        }
+        auto &p = *next.find(id);
+        p.name = name.empty() ? address : name;
+        p.mac = mac;
+        if (!commit(std::move(next)))
+            return false;
+        selected = id;
+        first = indexOf(id) / 4 * 4;
+        return true;
+    }
+    void settings(bool perPC) {
+        afterSettings = page;
+        local = perPC;
+        draft = db;
+        category = settingPage = 0;
+        go(Options, Category);
+    }
+    Settings &values() { return local ? draft.find(selected)->overrides : draft.global; }
+    bool edited() {
+        return (editing ? address != pc()->ip || mac != pc()->mac || name != pc()->name
+                        : !address.empty() || !name.empty() || !mac.empty());
+    }
+    void adjust(int key, int delta) {
+        if (page == Options) {
+            auto &x = values()[key];
+            int min = local ? -1 : 0, max = specs[key].max;
+            x = x + delta > max ? min : x + delta < min ? max : x + delta;
+        } else if (live) {
+            int max = specs[key].max;
+            auto next = db;
+            auto &s = next.find(selected)->overrides;
+            s[key] = (current[key] + delta + max + 1) % (max + 1);
+            if (commit(std::move(next))) {
+                current = db.effective(selected);
+                media::gain = current[Muted] ? 0 : current[Volume];
+            }
+        }
+    }
+    void applySettings() {
+        if (!commit(draft)) {
+            go(Options, Apply);
+            notice = "Save failed. Your draft is still here.";
+            return;
+        }
+        if (live) {
+            auto next = db.effective(selected);
+            for (int k = Volume; k < OptionsCount; k++)
+                if (k != HostSound)
+                    current[k] = next[k];
+            media::gain = current[Muted] ? 0 : current[Volume];
+        }
+        quick = -1;
+        keepDisplay = false;
+        if (live) {
+            input.release();
+            tool = Quick;
+        }
+        go(afterSettings);
+        notice = db.readOnly ? "Session only. Storage is read only." : "Settings saved";
+    }
+    // Only one authenticated job owns libgamestream at a time. Changing
+    // computers goes through a process reset, including after a failed attempt.
+    template <class F> void begin(Page p, F work) {
+        interrupt = false;
+        active = {++epoch, selected, p};
+        go(p, Back);
+        task = std::async(std::launch::async, std::move(work));
+    }
+    void connect(int resumeId = 0, int attempt = 0) {
+        if (!pc() || db.removing == selected) {
+            notice = "Finish removing this record before connecting.";
+            return;
+        }
+        if (db.readOnly && (!pinned(pc()->ip) || access("data/client.pem", R_OK) ||
+                            access("data/key.pem", R_OK) || access("data/uniqueid.dat", R_OK))) {
+            notice = "Read only. Use a previously paired address.";
+            return;
+        }
+        if (sessionUsed) {
+            restart = {selected, resumeId ? resumeId : -1, attempt, quick};
+            result = 42;
+            return;
+        }
+        sessionUsed = true;
+        expected = resumeId;
+        tries = attempt;
+        host.address = pc()->ip;
+        begin(Connecting, [this] { return host.connect(); });
+    }
+    void fail(string reason, bool network = false) {
+        failedStage = page == Connecting ? "Connect"
+                      : page == Loading  ? "Library"
+                      : page == Pairing  ? "Pairing"
+                      : page == Quitting ? "Quit app"
+                      : page == Starting ? "Start stream"
+                      : page == Playing  ? "Stream"
+                                         : "Connection";
+        changedKey = reason == "Sunshine key changed" || reason == "Pairing revoked";
+        if (network && !playIdle && !db.readOnly && expected > 0 && db.effective(selected)[Reconnect] &&
+            tries < 3 && !changedKey) {
+            deadline = SDL_GetTicks() + (1000u << tries);
+            go(Countdown, Back);
+        } else
+            go(Failed, changedKey ? Back : Retry);
+        notice = std::move(reason);
+    }
+    void requestList(bool refresh = false) {
+        refreshing = refresh;
+        bool needs = !host.server.paired;
+        begin(needs ? Pairing : Loading, [this] { return host.list(); });
+    }
+    std::vector<Game> listing() {
+        std::vector<Game> out;
+        auto *p = pc();
+        if (!p)
+            return out;
+        if (filter == 0)
+            out = host.games;
+        else {
+            for (auto &[id, item] : p->apps)
+                if (filter == 1 ? item.star : item.played > 0) {
+                    auto it = std::find_if(host.games.begin(), host.games.end(),
+                                           [&](auto &g) { return g.id == id; });
+                    out.push_back({id, it == host.games.end() ? item.title : it->name});
+                }
+            if (filter == 2)
+                std::sort(out.begin(), out.end(), [p](auto &a, auto &b) {
+                    return p->apps.at(a.id).played > p->apps.at(b.id).played;
                 });
-            }
+        }
+        if (filter == 0 && host.server.currentGame) {
+            auto it = std::find_if(out.begin(), out.end(),
+                                   [&](auto &g) { return g.id == host.server.currentGame; });
+            if (it != out.end())
+                std::rotate(out.begin(), it, it + 1);
+        }
+        return out;
+    }
+    string title(int id) {
+        for (auto &g : host.games)
+            if (g.id == id)
+                return g.name;
+        if (pc() && pc()->apps.count(id))
+            return pc()->apps.at(id).title;
+        return "Current app";
+    }
+    void selectGame(int id) {
+        if (game != id) {
+            coverId = prefetched = 0;
+            cover = {};
+            coverDue = SDL_GetTicks() + 200;
+        }
+        game = id;
+        dirty = true;
+    }
+    void alignLibrary() {
+        auto x = listing();
+        if (x.empty()) {
+            offset = 0;
+            selectGame(0);
+            focus = Section + filter;
             return;
         }
-        if(key==Back) {result=page==Address?0:42;return;}
-        if(page==Address) {
-            auto &ip=host.address;
-            notice.clear();
-            if(key<=Dot && ip.size()<15) ip+=key==Dot?'.':char('0'+key);
-            if(key==Erase && !ip.empty()) ip.pop_back();
-            if(key==Clear) ip.clear();
-            if(key==Connect) {
-                in_addr addr{};
-                if(inet_pton(AF_INET,ip.c_str(),&addr)!=1) {notice="Enter a valid IPv4 address";return;}
-                page=Connecting;
-                task=std::async(std::launch::async,[this]{return host.connect();});
-            }
-        } else if(page==Library) {
-            if(key==AskQuit && host.server.currentGame) page=ConfirmQuit;
-            if(key==Quality) profile=(profile+1)%profiles.size();
-            if(key==Previous && focus>=4) focus=focus/4*4-4;
-            if(key==Next && focus/4*4+4<int(host.games.size())) focus=focus/4*4+4;
-            if(key>=Choose && key-Choose<int(host.games.size())) {
-                focus=key-Choose;
-                page=Starting;
-                media::configure(v.w,v.out->h/2);
-                task=std::async(std::launch::async,[this]{return host.launch(focus,profiles[profile]);});
-            }
-        }
+        int index = std::clamp(offset, 0, int(x.size()) - 1);
+        for (int i = 0; i < int(x.size()); i++)
+            if (x[i].id == game)
+                index = i;
+        offset = index / 3 * 3;
+        selectGame(x[index].id);
+        focus = PickApp + index - offset;
     }
-    void update() {
-        if(task.valid() && task.wait_for(std::chrono::milliseconds(0))==std::future_status::ready) {
-            dirty=true;
-            if(!task.get()){notice=host.error; page=Failed;return;}
-            if(page==Quitting) {result=42;return;}
-            if(page==Connecting) {
-                page=host.server.paired?Loading:Pairing;
-                task=std::async(std::launch::async,[this]{return host.list();});
-            } else if(page==Pairing || page==Loading) page=Library;
-            else if(page==Starting) {
-                live=true;page=Playing;clock=SDL_GetTicks();
-                v.box(0,0,640,480,0);pad.send();
-            }
+    void favorite() {
+        if (!game)
+            return;
+        auto next = db;
+        auto &p = *next.find(selected);
+        if (!p.apps.count(game) && p.apps.size() >= 248) {
+            notice = "Remove a favorite first.";
+            return;
         }
-        if(live && media::ended) {
-            media::stop();live=false;page=Failed;notice="Stream ended";dirty=true;
-        }
-        Uint32 now=SDL_GetTicks();
-        if(live && now-clock>=1000) {
-            fps=shown*1000/(now-clock);clock=now;shown=0;dirty=true;
-        }
+        auto &it = p.apps[game];
+        it.star = !it.star;
+        it.title = title(game);
+        p.prune();
+        if (commit(std::move(next)))
+            alignLibrary();
     }
-    void touch(int type,int x,int y,SDL_FingerID id) {
-        if(type==SDL_FINGERDOWN) {
-            int key=v.hit(x,y);
-            if(page==Playing && key==Touchpad) {finger=id;mx=x;my=y;travel=0;downAt=SDL_GetTicks();}
-            else action(key);
-        } else if(page==Playing && id==finger && !confirm) {
-            if(type==SDL_FINGERMOTION) {
-                travel+=abs(x-mx)+abs(y-my);
-                LiSendMouseMoveEvent((x-mx)*2,(y-my)*2);
-                mx=x;my=y;
+    void play() {
+        if (!game || !host.idsInList(game)) {
+            notice = "App unavailable. Refresh the library.";
+            return;
+        }
+        int running = host.server.currentGame;
+        if (running && running != game) {
+            notice = "Another app is running. Resume or quit it first.";
+            return;
+        }
+        int index = 0;
+        while (host.games[index].id != game)
+            index++;
+        current = db.effective(selected);
+        video = profile();
+        activeName = title(game);
+        media::configure(v.w, panelH());
+        media::gain = current[Muted] ? 0 : current[Volume];
+        begin(Starting, [this, index, running, p = video] {
+            return host.check(running) && !interrupt && host.launch(index, p);
+        });
+    }
+    void cancel() {
+        ++epoch;
+        cancelScan = true;
+        interrupt = true;
+        if (page == Starting && media::stage)
+            LiInterruptConnection();
+        if (task.valid()) {
+            origin = page;
+            go(Stopping);
+            return;
+        }
+        home();
+    }
+    void finishJob() {
+        bool ok = task.get();
+        dirty = true;
+        if (active.id != epoch || active.pc != selected || active.stage != page) {
+            if (active.stage == Pairing)
+                unlink(pinPath(host.address).c_str());
+            if (ok && active.stage == Starting)
+                media::stop();
+            home();
+            return;
+        }
+        if (page == Verifying) {
+            if (ok) {
+                if (!db.moveVerified(editing, address, name, mac)) {
+                    go(Editor);
+                    notice = "Could not save. Original PC kept.";
+                    return;
+                }
+                if (connectAfterSave)
+                    connect();
+                else
+                    home();
             } else {
-                if(travel<8 && SDL_GetTicks()-downAt<300) click(BUTTON_LEFT);
-                finger=-1;
+                go(Editor);
+                ask(ChangePC, "Identity unverified", "Keep the original and add a separate PC?");
             }
-        }
-    }
-    void controller(const SDL_Event& e) {
-        if(e.type==SDL_CONTROLLERAXISMOTION) {
-            if(live && !confirm && e.caxis.axis<6) { pad.axis[e.caxis.axis]=e.caxis.value;pad.send(); }
             return;
         }
-        int b=e.cbutton.button;
-        bool down=e.type==SDL_CONTROLLERBUTTONDOWN;
-        if(live && !confirm) {pad.button(b,down);return;}
-        if(!down)return;
-        if(b==SDL_CONTROLLER_BUTTON_A) action(Back);
-        if(b==SDL_CONTROLLER_BUTTON_B || b==SDL_CONTROLLER_BUTTON_START) {
-            if(page==Address) action(Connect);
-            else if(page==Library) action(Choose+focus);
-            else if(confirm) action(End);
+        if (!ok) {
+            if (refreshing && page == Loading && host.error != "Pairing revoked" &&
+                host.error != "Sunshine key changed") {
+                go(Library);
+                alignLibrary();
+                notice = "Refresh failed. Showing saved list.";
+                refreshing = false;
+                return;
+            }
+            failedStart = page == Starting;
+            if (failedStart)
+                expected = game;
+            fail(host.error, page == Connecting || page == Loading ||
+                                 (page == Starting && tries > 0 && host.error == "Stream setup failed"));
+            return;
         }
-        if(page==Library) {
-            if(b==SDL_CONTROLLER_BUTTON_DPAD_UP && focus>0) --focus;
-            if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN && focus+1<int(host.games.size())) ++focus;
-            if(b==SDL_CONTROLLER_BUTTON_Y) action(Quality);
-            dirty=true;
+        if (page == Connecting) {
+            if (!host.server.paired && db.readOnly) {
+                fail("Read only. Pairing unavailable.");
+                return;
+            }
+            if (!host.server.paired && (pinned(pc()->ip) || expected)) {
+                fail("Pairing revoked");
+                return;
+            }
+            requestList();
+            return;
+        }
+        if (page == Quitting) {
+            if (db.readOnly) {
+                home();
+                return;
+            }
+            restart = {selected, -1, 0, -1};
+            result = 42;
+            return;
+        }
+        if (page == Loading || page == Pairing) {
+            refreshing = false;
+            go(Library);
+            alignLibrary();
+            auto next = db;
+            next.last = selected;
+            auto &p = *next.find(selected);
+            p.success = std::time(nullptr);
+            for (auto &g : host.games)
+                if (p.apps.count(g.id))
+                    p.apps[g.id].title = g.name;
+            commit(std::move(next));
+            if (expected) {
+                int id = expected;
+                expected = 0;
+                bool okToPlay = host.server.currentGame == id || (playIdle && !host.server.currentGame);
+                playIdle = false;
+                if (okToPlay && host.idsInList(id)) {
+                    filter = 0;
+                    selectGame(id);
+                    alignLibrary();
+                    play();
+                } else
+                    notice = "Session changed. Choose an app.";
+            }
+            return;
+        }
+        if (page == Starting) {
+            history.clear();
+            live = true;
+            hasFrame = false;
+            input = {};
+            tool = Trackpad;
+            go(Playing);
+            meter = SDL_GetTicks();
+            shown = lastDecoded = fps = decoded = 0;
+            v.box(0, 0, 640, 480, black);
+            input.pad.send();
         }
     }
-    void close() {
-        interrupt=true;
-        if(task.valid()) {
-            if(page==Starting && media::stage) LiInterruptConnection();
-            bool ok=task.get();
-            if(page==Starting && ok) live=true;
+    void displayed() {
+        shown++;
+        if (hasFrame)
+            return;
+        hasFrame = true;
+        tries = 0;
+        auto next = db;
+        next.find(selected)->recent(game, activeName, std::time(nullptr));
+        commit(std::move(next));
+    }
+    void releaseInputs() {
+        repeatAction = 0;
+        fingerButton = -1;
+        if (live)
+            input.release();
+    }
+    void stopLive() {
+        if (!live)
+            return;
+        releaseInputs();
+        live = false;
+        media::stop();
+    }
+    void libraryCover(Uint32 now) {
+        if (coverTask.valid()) {
+            if (coverTask.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return;
+            auto value = coverTask.get();
+            interrupt = false;
+            if (deferred) {
+                int key = deferred;
+                deferred = 0;
+                action(key);
+                return;
+            }
+            if (page == Library && fetching == game) {
+                coverDue = now + 400;
+                cover = std::move(value);
+                coverId = game;
+                dirty = true;
+            }
         }
-        if(live) media::stop();
+        if (testing || db.readOnly || page != Library || !game || !host.idsInList(game) ||
+            !SDL_TICKS_PASSED(now, coverDue))
+            return;
+        fetching = game;
+        if (coverId == game) {
+            if (prefetched == game)
+                return;
+            prefetched = game;
+            auto rows = listing();
+            auto it = std::find_if(rows.begin(), rows.end(), [this](auto &g) { return g.id == game; });
+            if (it == rows.end() || ++it == rows.end() || !host.idsInList(it->id))
+                return;
+            fetching = it->id;
+        }
+        coverTask = std::async(std::launch::async, [this, id = fetching, pcId = selected] {
+            return covers::fetch(host, pcId, id, false);
+        });
+    }
+    void checkNetwork(Uint32 now);
+    void render();
+    void action(int key);
+    void controller(const SDL_Event &e);
+    void touch(int type, int x, int y, SDL_FingerID id);
+    void navigate(int dx, int dy);
+    void setTool(Tool t);
+    void keyboard(bool editor);
+    void drawTools();
+    void gameAction(int key);
+    void update();
+    void close() {
+        cancelScan = true;
+        interrupt = true;
+        if (coverTask.valid())
+            coverTask.wait();
+        if (task.valid()) {
+            if (page == Starting && media::stage)
+                LiInterruptConnection();
+            bool ok = task.get();
+            if (page == Pairing || (page == Stopping && origin == Pairing))
+                unlink(pinPath(host.address).c_str());
+            if (ok && (page == Starting || (page == Stopping && origin == Starting)))
+                live = true;
+        }
+        stopLive();
     }
 };
+#include "panels.inl"
+#include "events.inl"

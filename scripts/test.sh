@@ -4,7 +4,10 @@ set -eu
 cd "$(dirname "$0")/.."
 exe=$PWD/build/cmake/rgdsmoon
 "$PWD/build/cmake/request-test"
+"$PWD/build/cmake/model-test"
+"$PWD/build/cmake/audio-test"
 font=${UI_FONT:-/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf}
+input_test=$PWD/build/cmake/input-test
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 if [ -n "${TEST_FRAME:-}" ]; then
@@ -14,8 +17,9 @@ else
         -c:v libx264 -preset ultrafast -tune zerolatency -x264-params slices=3 -f h264 "$tmp/test.264"
 fi
 cd "$tmp"
+"$input_test"
 "$exe" --screens "$font"
-"$exe" --test test.264
+RGDSMOON_METRICS=1 "$exe" --test test.264
 if [ -n "${NATIVE_FRAME:-}" ]; then
     "$exe" --test-native "$NATIVE_FRAME"
 elif command -v ffmpeg >/dev/null; then

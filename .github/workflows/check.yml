@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential git ca-certificates curl patch xz-utils cmake pkg-config libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libexpat1-dev uuid-dev libcurl4-openssl-dev fonts-dejavu-core ffmpeg zip
+          apt-get install -y --no-install-recommends build-essential git ca-certificates curl patch xz-utils cmake pkg-config libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libpng-dev libexpat1-dev uuid-dev libcurl4-openssl-dev fonts-dejavu-core ffmpeg zip
           ./prepare.sh
           ./build.sh
           ./scripts/package.sh

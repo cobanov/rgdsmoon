@@ -3,10 +3,12 @@
 Stream an app or a game from a PC running [Sunshine](https://github.com/LizardByte/Sunshine) to an Anbernic RG DS or RG DS Plus running BananaOS. The upper screen shows the PC. Use the lower screen as a trackpad and the handheld controls as player one.
 
 <p align="center">
-  <img src="docs/address.png" width="30%" alt="Connecting to a PC">
+  <img src="docs/computers.png" width="30%" alt="Saved computers">
   <img src="docs/library.png" width="30%" alt="Choosing an app and resolution">
   <img src="docs/controls.png" width="30%" alt="Trackpad and mouse controls on the lower screen">
 </p>
+
+**v0.5.0 development build.** Physical streaming and display restoration still need verification. The public Store may contain an earlier build.
 
 ## Install
 
@@ -14,27 +16,50 @@ Select **Moonlight** in the BananaOS Store once the catalog entry is available. 
 
 ## Connect
 
-1. Start Sunshine on a PC on the same trusted network. Use its default ports. Enter the PC’s IPv4 address and tap **Connect**.
-2. On the first connection, enter the four digits shown on the handheld in Sunshine’s **PIN** tab on the PC.
-3. Choose an app or resume the session. The default matches the top panel at **1024 × 768** on RG DS Plus or **640 × 480** on RG DS. Press Y or tap the resolution button to cycle through 360p, 480p and 576p if software H.264 decoding drops frames. These widescreen profiles leave the host resolution alone. All profiles target 30 FPS.
-4. Drag to move the pointer and tap to click. The touch controls include left and right click, scrolling and Escape. The built-in controller goes to the PC.
+1. Open **Computers** and choose **Add PC** or **Discover**. Use Sunshine’s default ports on a trusted LAN. The three-second discovery scan finds local IPv4 advertisements where multicast is available. You can always enter an IPv4 address manually.
+2. Choose **Save** to keep the address, or **Save and connect** to continue. The first pairing shows a code to enter on the PC in Sunshine’s **PIN** tab. Online means the service answered. A saved key is verified during the encrypted connection.
+3. Pick an app from **All**, **Favorites** or **Recent**. Select it again or press **Play**. A running session has its own Resume and Quit actions. **Play last** rechecks the host before starting an app. Only a displayed frame adds an entry to the eight most recent apps.
+4. The default is **1024 × 768** on Plus and **640 × 480** on RG DS, targeting 30 FPS using H.264. Try reducing bitrate before changing shape. The 640 × 360, 854 × 480 and 1024 × 576 presets leave the desktop alone by default. A quick resolution choice lasts for this session.
+5. Choose **Exit** on the lower panel to confirm Disconnect. The remote app stays open. **Quit app on PC** closes it after a separate confirmation. Save work first.
+
+### Controls
+
+| Screen | Controller or touch action |
+|---|---|
+| Menus | Use the D-pad to move, B to select and A to return. These are SDL button names. Physical labels still need a device check. |
+| Computers | X adds a PC, Y opens Settings and Start connects. Edit opens rename, address, preferred PC, per-PC settings, history, artwork, Wake and Forget. |
+| Library | X toggles a favorite, Y cycles the session resolution and Start plays the selected app. A missing favorite can be removed. |
+| Settings | Left and Right adjust a field. Apply saves. Back lets you keep editing, discard or save. Reset restores defaults or inheritance for this PC. |
+| Gameplay | The controller goes to the PC. Hold Start and Select together for half a second for Quick settings. L + R and touch-only are alternatives. The lower tabs and Guide button remain available. |
+| Pad | Drag to move, tap to click, hold still to start a drag or tap Drag lock. Release ends a locked drag. Direct pointer mode shows the mapped area. |
+| Keys | Tap Shift, Ctrl or Alt once for the next key and twice to latch. Release clears modifiers. Cycle the symbol and function pages for Turkish characters, arrows and function keys. Shortcuts use physical key events. Unicode input depends on host support. |
+| Zoom | Pan by touch, select 2× to 4× and lock a region. Relative mode estimates pointer position. The tool reuses video frames and pauses after repeated skips. |
+| Stats | Compare decoded and displayed FPS, skipped presentations, requested bitrate, queue estimates and network RTT. Dashes indicate unavailable readings. |
+
+### Settings and recovery
+
+Global settings apply to all PCs unless overridden in **This PC settings**. A default field follows the global value. Video and host sound changes take effect on the next connection. The in-stream controls adjust local gain, mute, speed, scroll direction and status now. Button swaps are one-to-one and only affect remote gameplay.
+
+For Wake, enter a 12-digit hexadecimal MAC under Edit. **Wake computer** sends one local broadcast on a matching subnet and waits up to 30 seconds for a response. It never launches an app. A PC and network configured for Wake-on-LAN are required.
+
+Optional automatic reconnect waits 1, 2 and 4 seconds after an interruption. It resumes only the same running app on a verified PC. A changed identity or revoked pairing stops recovery. Use Cancel to stop waiting. If a display request fails, retry with matching disabled.
 
 The default profile asks Sunshine to match the display when you launch or resume. On Windows, the captured display must support the requested resolution. In [Sunshine display configuration](https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2configuration.html#dd_configuration_option), set `dd_configuration_option = verify_only`, `dd_resolution_option = auto` and `dd_config_revert_on_disconnect = enabled` to restore the display when the last client disconnects. Set `dd_refresh_rate_option = disabled` to keep your monitor refresh rate. These host settings apply to other clients too. If the host ignores the request, the stream can still have black bars.
 
-**Disconnect** leaves the remote app running. **Quit app on PC** on the resume screen stops it after confirmation. Save any work first.
-
 ### Pairing and storage
 
-The Store preserves `data/` across updates and removal. It contains the last address, the client identity including a private key, and the saved public key for each PC. Keep this folder private. A copy of the card can contain a working client identity. Revoke the client in Sunshine before giving away the card.
+The Store keeps the private client identity and saved public keys in `data/` through updates and removal. Keep a private backup before upgrading. Revoke the client in Sunshine before giving away the card.
 
-If **Sunshine key changed** appears, check the PC and address first. After a verified reinstall or replacement, close the client, remove only the matching `data/host-<IPv4>.pub` file from the app folder and pair again. The temporary development build used a separate pairing in RAM. A fresh Store install needs its own PIN.
+`data/computers.conf` holds up to 32 saved PCs, preferences and app history. Migration imports legacy last-address and host-key filenames once. The legacy address is a suggestion. Invalid or newer metadata opens read-only. Preserve it and use a compatible version for recovery. Only previously paired PCs can connect in that mode. Artwork under `data/art/` is disposable and capped at 16 MiB per PC.
+
+Check **Sunshine key changed** on the PC before using **Review local trust**. A confirmed reset removes only the selected saved server key. Editing an address offers a check against the old key. An unverified address can be saved as a separate PC. Forget removes that local PC’s metadata, server key and covers. Server-side revocation is separate.
 
 ## Build on Debian 13 ARM64
 
 The app uses BananaOS's SDL2 panel driver and Inter font. Run these commands from the repository root.
 
 ```sh
-sudo apt-get install build-essential git ca-certificates curl patch xz-utils cmake pkg-config libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libexpat1-dev uuid-dev libcurl4-openssl-dev fonts-dejavu-core ffmpeg zip
+sudo apt-get install build-essential git ca-certificates curl patch xz-utils cmake pkg-config libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libpng-dev libexpat1-dev uuid-dev libcurl4-openssl-dev fonts-dejavu-core ffmpeg zip
 ./prepare.sh
 ./build.sh
 ./scripts/package.sh
@@ -49,13 +74,15 @@ The package script runs the offline tests, then creates a versioned ZIP and SHA-
 To test the release with the BananaOS Store manager and the catalog containing this app, run
 
 ```sh
-python3 scripts/test-store.py /path/to/rocknixds-store /path/to/store/catalog.json dist/rgdsmoon-0.1.0-aarch64.zip
+python3 scripts/test-store.py /path/to/rocknixds-store /path/to/store/catalog.json dist/rgdsmoon-0.5.0-aarch64.zip dist/rgdsmoon-0.1.1-aarch64.zip
 ```
 
-The test uses temporary directories for both device profiles. It checks media, installation, a damaged download, upgrade, removal and preservation of a dummy key.
+The Store test uses temporary directories for both models. Supply a previous ZIP to exercise upgrade and rollback. It checks tile media, checksum rejection, reinstall and preservation of dummy pairing and profile files.
+
+For live measurements, launch the GUI with `RGDSMOON_METRICS=1 ./launch.sh`. Each stopped stream prints one numeric summary. Decode includes scaling. Presentation covers the frame blit through the SDL surface update. It excludes time spent waiting for input or rendering the panel UI. Percentiles use 0.1 ms bins capped at 500 ms. The time window starts at the first presentation and ends after teardown. RSS is sampled at configuration and after teardown. Queue resets do not measure audible gaps. No host names, credentials or typed text appear in the metrics line.
 
 For live tests use a disposable working directory. The executable stores its identity relative to that directory. Use `moon --pair HOST` to pair and `moon --probe HOST` to read app IDs. Use `moon --stream-test HOST APP_ID` to start or resume that app, decode for eight seconds and disconnect. The host app remains open.
 
 ## Sources and licenses
 
-This independent client is distributed under [GPLv3](LICENSE). It uses [Moonlight Embedded 2.7.1](https://github.com/moonlight-stream/moonlight-embedded/tree/v2.7.1) and its pinned moonlight-common-c and ENet submodules. The local patch changes pairing, saved identities, server key checks, response limits, timeouts and cancellation. The media pipeline uses [FFmpeg](https://ffmpeg.org/) 7.1.3, Opus and SDL2. Notices for bundled libraries are in the package's `licenses/` directory.
+This independent client is distributed under [GPLv3](LICENSE). It uses [Moonlight Embedded 2.7.1](https://github.com/moonlight-stream/moonlight-embedded/tree/v2.7.1) and its pinned moonlight-common-c and ENet submodules. The local patch changes pairing, saved identities, server key checks, response limits, timeouts and cancellation. The media pipeline uses [FFmpeg](https://ffmpeg.org/) 7.1.3, Opus and SDL2. Artwork uses system libpng. Notices for bundled libraries are in the package's `licenses/` directory.

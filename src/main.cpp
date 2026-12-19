@@ -5,146 +5,204 @@
 #include <cstdio>
 
 static int cli(char **argv) {
-    media::configure(1024,768);
-    std::string action=argv[1];
-    if(action=="--pad") {
-        if(SDL_Init(SDL_INIT_GAMECONTROLLER)) return 1;
-        for(int i=0;i<SDL_NumJoysticks();i++) {
+    media::configure(1024, 768);
+    std::string action = argv[1];
+    if (action == "--pad") {
+        if (SDL_Init(SDL_INIT_GAMECONTROLLER))
+            return 1;
+        for (int i = 0; i < SDL_NumJoysticks(); i++) {
             char guid[33];
-            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i),guid,sizeof(guid));
-            printf("%s %s mapped=%d\n",SDL_JoystickNameForIndex(i),guid,SDL_IsGameController(i));
+            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid, sizeof(guid));
+            printf("%s %s mapped=%d\n", SDL_JoystickNameForIndex(i), guid, SDL_IsGameController(i));
         }
         SDL_Quit();
         return 0;
     }
-    if(action=="--test" || action=="--test-native") return media::selfTest(argv[2],action=="--test-native");
-    if(action!="--probe" && action!="--pair" && action!="--stream-test") return 2;
-    Host host; host.address=argv[2];
-    if(!host.connect()) {puts(host.error.c_str());return 1;}
-    if(!host.server.paired) {
-        if(action!="--pair") { puts("Sunshine reached. Needs pairing."); return 3; }
-        printf("PIN %s\n",host.pin); fflush(stdout);
+    if (action == "--test" || action == "--test-native")
+        return media::selfTest(argv[2], action == "--test-native");
+    if (action != "--probe" && action != "--pair" && action != "--stream-test")
+        return 2;
+    Host host;
+    host.address = argv[2];
+    if (!host.connect()) {
+        puts(host.error.c_str());
+        return 1;
     }
-    if(!host.list()) {puts(host.error.c_str());return 1;}
-    for(auto &g:host.games) printf("App %d: %s\n",g.id,g.name.c_str());
-    if(action!="--stream-test") return 0;
-    int index=-1;
-    for(size_t i=0;i<host.games.size();++i) if(host.games[i].id==atoi(argv[3])) index=int(i);
-    if(index<0) return 2;
-    SDL_Init(SDL_INIT_AUDIO|SDL_INIT_TIMER);
-    if(!host.launch(index,streamProfiles(1024,768)[0])) { printf("%s: stage %d\n",host.error.c_str(),int(media::stage));return 1; }
-    for(int i=0;i<80 && !media::ended;i++) SDL_Delay(100);
+    if (!host.server.paired) {
+        if (action != "--pair") {
+            puts("Sunshine reached. Needs pairing.");
+            return 3;
+        }
+        printf("PIN %s\n", host.pin);
+        fflush(stdout);
+    }
+    if (!host.list()) {
+        puts(host.error.c_str());
+        return 1;
+    }
+    for (auto &g : host.games)
+        printf("App %d: %s\n", g.id, g.name.c_str());
+    if (action != "--stream-test")
+        return 0;
+    int index = -1;
+    for (size_t i = 0; i < host.games.size(); ++i)
+        if (host.games[i].id == atoi(argv[3]))
+            index = int(i);
+    if (index < 0 || (host.server.currentGame && host.server.currentGame != host.games[index].id) ||
+        !host.check(host.server.currentGame))
+        return 2;
+    SDL_Init(SDL_INIT_AUDIO | SDL_INIT_TIMER);
+    if (!host.launch(index, streamProfiles(1024, 768)[0])) {
+        printf("%s: stage %d\n", host.error.c_str(), int(media::stage));
+        return 1;
+    }
+    for (int i = 0; i < 80 && !media::ended; i++)
+        SDL_Delay(100);
     media::stop();
-    printf("Frames: %d. Audio samples: %d. Termination: %d\n",int(media::frames),int(media::samples),int(media::ended));
+    printf("Frames: %d. Audio samples: %d. Termination: %d\n", int(media::frames), int(media::samples),
+           int(media::ended));
     SDL_Quit();
-    return media::frames>0 && !media::ended ? 0 : 1;
+    return media::frames > 0 && !media::ended ? 0 : 1;
 }
 
-static int screenTest(const char* font) {
-    for(int w:{640,1024}) {
-        auto *s=SDL_CreateRGBSurfaceWithFormat(0,w,w*3/2,32,SDL_PIXELFORMAT_ARGB8888);
-        if(!s)return 1;
-        {
-            View v(s,font);
-            if(!v.small||!v.body||!v.night||!v.label||!v.title||!v.code) return 1;
-            App a(v);
-            a.action(App::Clear);
-            a.action(App::Connect);
-            if(a.notice.empty())return 1;
-            for(char c:string("192.168.1.20")) a.action(c=='.'?int(App::Dot):c-'0');
-            if(a.host.address!="192.168.1.20")return 1;
-            auto snap=[&](const string &name) {
-                a.render();
-                return SDL_SaveBMP(s,(name+"-"+std::to_string(w)+".bmp").c_str())==0;
-            };
-            if(!snap("address")||v.hit(515,800)!=App::Connect)return 1;
-            a.page=App::Pairing;strcpy(a.host.pin,"1234");
-            if(!snap("pin"))return 1;
-            a.page=App::Library;
-            a.host.games={{1,"Desktop"},{2,"Steam Big Picture"},{3,"Playnite"},{4,"Media"},{5,"Tools"}};
-            const auto &native=a.profiles[a.profile];
-            if(!native.matchDisplay || native.w!=w || native.h!=s->h/2 ||
-               !snap("library") || v.hit(530,530)!=App::Quality)return 1;
-            for(int height:{360,480,576}) {
-                a.action(App::Quality);
-                if(a.profiles[a.profile].matchDisplay || a.profiles[a.profile].h!=height)return 1;
-            }
-            a.action(App::Quality);
-            if(a.profile!=0)return 1;
-            a.action(App::Next);if(a.focus!=4)return 1;
-            a.host.server.currentGame=1;
-            a.action(App::AskQuit);
-            if(a.page!=App::ConfirmQuit)return 1;
-            a.action(App::Back);
-            if(a.page!=App::Library)return 1;
-            a.page=App::Playing;v.box(0,0,640,480,black);
-            if(!snap("controls"))return 1;
-            a.action(App::Back);a.action(App::End);
-            if(a.result!=42)return 1;
-        }
-        SDL_FreeSurface(s);
-    }
-    puts("Screen, address, quality, pagination and disconnect tests passed at both panel sizes.");
-    return 0;
-}
-static int gui() {
-    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");
-    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");
-    if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER))return 1;
+#include "screen_tests.inl"
+
+static int gui(App::Restart &resume) {
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER))
+        return 1;
     SDL_InitSubSystem(SDL_INIT_AUDIO);
     SDL_DisplayMode mode{};
-    if(SDL_GetCurrentDisplayMode(0,&mode))return 1;
-    SDL_Window *window=SDL_CreateWindow("Moonlight",0,0,mode.w,mode.h,0);
-    SDL_Surface *s=window?SDL_GetWindowSurface(window):nullptr;
-    if(!s||s->h!=s->w*3/2)return 1;
-    int rc=0;
+    if (SDL_GetCurrentDisplayMode(0, &mode))
+        return 1;
+    SDL_Window *window = SDL_CreateWindow("Moonlight", 0, 0, mode.w, mode.h, 0);
+    SDL_Surface *s = window ? SDL_GetWindowSurface(window) : nullptr;
+    if (!s || s->h != s->w * 3 / 2)
+        return 1;
+    int rc = 0;
     {
-        View v(s,"/usr/share/banana/banana/fonts/Inter-SemiBold.ttf");
-        if(!v.small||!v.body||!v.night||!v.label||!v.title||!v.code)return 1;
-        SDL_GameController *pad=nullptr;
-        for(int n=0;n<SDL_NumJoysticks()&&!pad;n++) if(SDL_IsGameController(n))pad=SDL_GameControllerOpen(n);
+        View v(s, "/usr/share/banana/banana/fonts/Inter-SemiBold.ttf");
+        if (!v.small || !v.body || !v.night || !v.label || !v.title || !v.code)
+            return 1;
+        SDL_GameController *pad = nullptr;
+        for (int n = 0; n < SDL_NumJoysticks() && !pad; n++)
+            if (SDL_IsGameController(n))
+                pad = SDL_GameControllerOpen(n);
         App a(v);
-        while(a.result<0) {
+        if (auto *pc = a.db.find(resume.pc)) {
+            a.selected = pc->id;
+            a.home();
+            a.quick = resume.quick;
+            a.keepDisplay = resume.keepDisplay;
+            if (resume.app == -1)
+                a.connect();
+            else if (resume.app > 0 && pinned(pc->ip))
+                a.connect(resume.app, resume.tries);
+        }
+        while (a.result < 0) {
             a.update();
-            if(a.page==App::Starting && SDL_GetTicks()/300!=a.clock) {a.clock=SDL_GetTicks()/300;a.dirty=true;}
-            bool update=a.dirty;
-            if(a.dirty)a.render();
-            if(a.live && media::draw(s)) {update=true;a.shown++;}
-            if(update)SDL_UpdateWindowSurface(window);
+
+            bool update = a.dirty;
+            if (a.dirty)
+                a.render();
+            auto before = Timings::Clock::now();
+            bool frame = a.live && media::draw(s);
+            if ((frame || update) && SDL_UpdateWindowSurface(window) == 0 && frame) {
+                media::metrics.presented(before);
+                a.displayed();
+            }
             SDL_Event e;
-            if(!SDL_WaitEventTimeout(&e,a.live?3:33)) continue;
-            switch(e.type) {
-                case SDL_QUIT:a.result=0;break;
-                case SDL_WINDOWEVENT: if(e.window.event==SDL_WINDOWEVENT_EXPOSED)a.dirty=true;break;
-                case SDL_CONTROLLERBUTTONDOWN:case SDL_CONTROLLERBUTTONUP:case SDL_CONTROLLERAXISMOTION:a.controller(e);break;
-                case SDL_FINGERDOWN:case SDL_FINGERUP:case SDL_FINGERMOTION:
-                    a.touch(e.type,e.tfinger.x*640,e.tfinger.y*960,e.tfinger.fingerId);break;
-                case SDL_MOUSEBUTTONDOWN:case SDL_MOUSEBUTTONUP:
-                    a.touch(e.type==SDL_MOUSEBUTTONDOWN?SDL_FINGERDOWN:SDL_FINGERUP,e.button.x*640/s->w,e.button.y*960/s->h,0);break;
-                case SDL_MOUSEMOTION:if(e.motion.state&SDL_BUTTON_LMASK)a.touch(SDL_FINGERMOTION,e.motion.x*640/s->w,e.motion.y*960/s->h,0);break;
+            if (!SDL_WaitEventTimeout(&e, a.live ? 3 : 33))
+                continue;
+            switch (e.type) {
+            case SDL_QUIT:
+                a.result = 0;
+                break;
+            case SDL_WINDOWEVENT:
+                if (e.window.event == SDL_WINDOWEVENT_EXPOSED)
+                    a.dirty = true;
+                if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+                    a.releaseInputs();
+                break;
+            case SDL_APP_WILLENTERBACKGROUND:
+                a.releaseInputs();
+                break;
+            case SDL_CONTROLLERDEVICEREMOVED:
+                a.releaseInputs();
+                if (pad && !SDL_GameControllerGetAttached(pad)) {
+                    SDL_GameControllerClose(pad);
+                    pad = nullptr;
+                }
+                break;
+            case SDL_CONTROLLERDEVICEADDED:
+                if (!pad && SDL_IsGameController(e.cdevice.which))
+                    pad = SDL_GameControllerOpen(e.cdevice.which);
+                break;
+            case SDL_CONTROLLERBUTTONDOWN:
+            case SDL_CONTROLLERBUTTONUP:
+            case SDL_CONTROLLERAXISMOTION:
+                a.controller(e);
+                break;
+            case SDL_FINGERDOWN:
+            case SDL_FINGERUP:
+            case SDL_FINGERMOTION:
+                a.touch(e.type, e.tfinger.x * 640, e.tfinger.y * 960, e.tfinger.fingerId);
+                break;
+            case SDL_MOUSEBUTTONDOWN:
+            case SDL_MOUSEBUTTONUP:
+                a.touch(e.type == SDL_MOUSEBUTTONDOWN ? SDL_FINGERDOWN : SDL_FINGERUP,
+                        e.button.x * 640 / s->w, e.button.y * 960 / s->h, 0);
+                break;
+            case SDL_MOUSEMOTION:
+                if (e.motion.state & SDL_BUTTON_LMASK)
+                    a.touch(SDL_FINGERMOTION, e.motion.x * 640 / s->w, e.motion.y * 960 / s->h, 0);
+                break;
             }
         }
-        rc=a.result;
+        rc = a.result;
+        resume = a.restart;
         a.close();
-        if(pad)SDL_GameControllerClose(pad);
+        if (pad)
+            SDL_GameControllerClose(pad);
     }
     SDL_DestroyWindow(window);
     return rc;
 }
 
-int main(int argc,char **argv) {
+int main(int argc, char **argv) {
     umask(077);
-    signal(SIGPIPE,SIG_IGN);
-    if(argc>1) {
-        std::string mode=argv[1];
-        if((mode=="--pad" && argc==2) ||
-           ((mode=="--test" || mode=="--test-native" || mode=="--probe" || mode=="--pair") && argc==3) ||
-           (mode=="--stream-test" && argc==4)) return cli(argv);
-        if(mode!="--screens" || argc!=3) return 2;
+    signal(SIGPIPE, SIG_IGN);
+    App::Restart resume;
+    if (argc == 7 && std::string(argv[1]) == "--return") {
+        resume = {atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), bool(atoi(argv[6]))};
+        if (resume.pc < 1 || resume.app < -1 || resume.tries < 0 || resume.tries > 3 || resume.quick < -1 ||
+            resume.quick > 3)
+            return 2;
+        argc = 1;
     }
-    if(TTF_Init())return 1;
-    int result=argc==3?screenTest(argv[2]):gui();
-    if(result==1)fprintf(stderr,"SDL: %s\n",SDL_GetError());
-    TTF_Quit();SDL_Quit();
+    if (argc > 1) {
+        std::string mode = argv[1];
+        if ((mode == "--pad" && argc == 2) ||
+            ((mode == "--test" || mode == "--test-native" || mode == "--probe" || mode == "--pair") &&
+             argc == 3) ||
+            (mode == "--stream-test" && argc == 4))
+            return cli(argv);
+        if (mode != "--screens" || argc != 3)
+            return 2;
+    }
+    if (TTF_Init())
+        return 1;
+    int result = argc == 3 ? screenTest(argv[2]) : gui(resume);
+    if (result == 1)
+        fprintf(stderr, "SDL: %s\n", SDL_GetError());
+    TTF_Quit();
+    SDL_Quit();
+    if (result == 42 && resume.pc > 0) {
+        // Start with fresh libgamestream state. No credentials cross exec.
+        execl("/proc/self/exe", "moon", "--return", std::to_string(resume.pc).c_str(),
+              std::to_string(resume.app).c_str(), std::to_string(resume.tries).c_str(),
+              std::to_string(resume.quick).c_str(), resume.keepDisplay ? "1" : "0", (char *)nullptr);
+    }
     return result;
 }
